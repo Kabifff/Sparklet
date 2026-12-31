@@ -8,8 +8,10 @@ body:
     attributes:
       label: Sparklet Edition
       options:
-        - Sparklet Full Edition (com.sparklet.app.full)
-        - Sparklet F-Droid Edition (com.sparklet.app)
+        - Android Full Edition (com.sparklet.app.full)
+        - Android F-Droid FOSS Edition (com.sparklet.app)
+        - Windows 11 Installed Edition (Sparklet-Windows-Setup.exe)
+        - Windows 11 Portable Edition (Sparklet-Windows-Portable.exe)
     validations:
       required: true
   - type: input

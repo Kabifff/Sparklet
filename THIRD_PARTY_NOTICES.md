@@ -6,7 +6,7 @@ All bundled dependencies and fonts are licensed under GPL-3.0-compatible open-so
 
 ---
 
-## Libraries
+## Android Libraries
 
 ### usb-serial-for-android
 - **Artifact**: `com.github.mik3y:usb-serial-for-android:3.8.1`
@@ -22,6 +22,29 @@ All bundled dependencies and fonts are licensed under GPL-3.0-compatible open-so
 - **Artifacts**: `org.jetbrains.kotlin.*`, `org.jetbrains.kotlinx:kotlinx-coroutines-*`
 - **Source**: https://github.com/JetBrains/kotlin
 - **License**: Apache License 2.0 (GPL-3.0 compatible)
+
+---
+
+## Windows 11 Libraries & Packaging Tools
+
+### PySide6 (Qt for Python)
+- **Package**: `PySide6-Essentials`
+- **Source**: https://code.qt.io/cgit/pyside/pyside-setup.git
+- **License**: GNU Lesser General Public License v3.0 (`LGPL-3.0-only`, GPL-3.0 compatible)
+
+### pyserial
+- **Package**: `pyserial`
+- **Source**: https://github.com/pyserial/pyserial
+- **License**: BSD 3-Clause License (GPL-3.0 compatible)
+
+### Pillow
+- **Package**: `Pillow`
+- **Source**: https://github.com/python-pillow/Pillow
+- **License**: MIT-CMU License (GPL-3.0 compatible)
+
+### PyInstaller & Inno Setup 6 (Build-Time Packaging)
+- **PyInstaller**: GNU GPL v2.0 with bootloader exception (GPL-3.0 compatible)
+- **Inno Setup 6**: Modified BSD-style Inno Setup License (free for open-source distribution)
 
 ---
 

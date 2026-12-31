@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Sparklet Windows 11 runtime dependencies (all GPL-3.0-or-later compatible)
+PySide6-Essentials>=6.7.0,<6.10.0
+pyserial>=3.5
+Pillow>=10.0.0

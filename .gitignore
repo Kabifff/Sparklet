@@ -12,6 +12,13 @@ captures/
 output.json
 *.hprof
 
+# Windows Python packaging
+windows/build/
+windows/dist/
+windows/SparkletData/
+**/__pycache__/
+*.pyc
+
 # Keystores & secrets
 *.jks
 *.keystore

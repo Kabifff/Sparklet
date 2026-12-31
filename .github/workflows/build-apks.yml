@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-name: Build & Publish Sparklet APKs
+name: Build & Publish Sparklet Releases
 
 on:
   push:
@@ -16,7 +16,8 @@ permissions:
   contents: write
 
 jobs:
-  build-apks:
+  build-android:
+    name: Android (Full & F-Droid FOSS)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -31,80 +32,163 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Decode optional release signing keystore
-        id: signing
+      - name: Prepare APK release signing keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/sparklet-release.jks"
             echo "SPARKLET_KEYSTORE_PATH=$RUNNER_TEMP/sparklet-release.jks" >> "$GITHUB_ENV"
-            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "SPARKLET_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "SPARKLET_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "SPARKLET_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
           else
-            echo "signed=false" >> "$GITHUB_OUTPUT"
+            # Generate an automated CI release keystore so published APKs are directly installable
+            # while app/build.gradle.kts remains unsigned by default for reproducible F-Droid builds.
+            keytool -genkeypair -v \
+              -keystore "$RUNNER_TEMP/sparklet-ci.jks" \
+              -storetype PKCS12 \
+              -storepass sparklet-ci-signing \
+              -keypass sparklet-ci-signing \
+              -alias sparklet \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Sparklet CI, OU=Open Source, O=Kabifff, C=US"
+            echo "SPARKLET_KEYSTORE_PATH=$RUNNER_TEMP/sparklet-ci.jks" >> "$GITHUB_ENV"
+            echo "SPARKLET_KEYSTORE_PASSWORD=sparklet-ci-signing" >> "$GITHUB_ENV"
+            echo "SPARKLET_KEY_ALIAS=sparklet" >> "$GITHUB_ENV"
+            echo "SPARKLET_KEY_PASSWORD=sparklet-ci-signing" >> "$GITHUB_ENV"
           fi
 
-      - name: Run unit tests (F-Droid & Full editions)
-        run: ./gradlew testFdroidDebugUnitTest testFullDebugUnitTest --stacktrace
+      - name: Run Android unit tests (F-Droid & Full editions)
+        run: ./gradlew testFdroidReleaseUnitTest testFullReleaseUnitTest --stacktrace
 
-      - name: Build Full & F-Droid Debug and Release APKs
-        env:
-          SPARKLET_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          SPARKLET_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          SPARKLET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew assembleFdroidDebug assembleFdroidRelease assembleFullDebug assembleFullRelease --stacktrace
+      - name: Build Android Release APKs (Full & F-Droid FOSS)
+        run: ./gradlew assembleFdroidRelease assembleFullRelease --stacktrace
 
-      - name: Stage APKs and SHA-256 checksums
+      - name: Stage Android APKs
         run: |
-          mkdir -p dist
-          cp app/build/outputs/apk/full/debug/app-full-debug.apk dist/Sparklet-full-debug.apk
-          if [ -f app/build/outputs/apk/full/release/app-full-release.apk ]; then
-            cp app/build/outputs/apk/full/release/app-full-release.apk dist/Sparklet-full-release.apk
-          elif [ -f app/build/outputs/apk/full/release/app-full-release-unsigned.apk ]; then
-            cp app/build/outputs/apk/full/release/app-full-release-unsigned.apk dist/Sparklet-full-release-unsigned.apk
-          fi
+          mkdir -p dist-android
+          cp app/build/outputs/apk/full/release/app-full-release.apk dist-android/Sparklet-Full-Android.apk
+          cp app/build/outputs/apk/fdroid/release/app-fdroid-release.apk dist-android/Sparklet-FDroid-Android.apk
+          ls -lh dist-android/
 
-          cp app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk dist/Sparklet-fdroid-debug.apk
-          if [ -f app/build/outputs/apk/fdroid/release/app-fdroid-release.apk ]; then
-            cp app/build/outputs/apk/fdroid/release/app-fdroid-release.apk dist/Sparklet-fdroid-release.apk
-          elif [ -f app/build/outputs/apk/fdroid/release/app-fdroid-release-unsigned.apk ]; then
-            cp app/build/outputs/apk/fdroid/release/app-fdroid-release-unsigned.apk dist/Sparklet-fdroid-release-unsigned.apk
-          fi
-
-          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
-          ls -lh dist/
-          cat dist/SHA256SUMS.txt
-
-      - name: Upload APK build artifacts
+      - name: Upload Android build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: sparklet-apks-${{ github.sha }}
-          path: dist/*
+          name: sparklet-android
+          path: dist-android/*.apk
           retention-days: 30
 
-      - name: Publish rolling GitHub Release on push to main
+  build-windows:
+    name: Windows 11 (Setup Installer & Portable)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: windows/requirements.txt
+
+      - name: Install Windows dependencies & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r windows/requirements.txt pyinstaller
+
+      - name: Run Windows unit tests
+        run: python -m unittest discover -s windows/tests -v
+
+      - name: Build Portable .exe and Installed payload stage
+        run: python windows/scripts/build_windows.py
+
+      - name: Compile Windows 11 Inno Setup Installer
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          $ver = python -c "import sys; sys.path.insert(0, 'windows'); import sparklet_win; print(sparklet_win.__version__)"
+          & "$iscc" "/DSparkletVersion=$ver" "windows\installer\sparklet.iss"
+          Get-ChildItem windows\dist\*.exe
+
+      - name: Stage Windows 11 binaries
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-windows | Out-Null
+          Copy-Item windows\dist\Sparklet-Windows-Setup.exe dist-windows\Sparklet-Windows-Setup.exe
+          Copy-Item windows\dist\Sparklet-Windows-Portable.exe dist-windows\Sparklet-Windows-Portable.exe
+          Get-ChildItem dist-windows\
+
+      - name: Upload Windows 11 build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sparklet-windows
+          path: dist-windows/*.exe
+          retention-days: 30
+
+  publish-release:
+    name: Publish Multi-Platform Release
+    needs: [build-android, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Android artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: sparklet-android
+          path: release-dist
+
+      - name: Download Windows 11 artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: sparklet-windows
+          path: release-dist
+
+      - name: Generate unified SHA-256 checksums
+        run: |
+          (cd release-dist && sha256sum Sparklet-Full-Android.apk Sparklet-FDroid-Android.apk Sparklet-Windows-Setup.exe Sparklet-Windows-Portable.exe > SHA256SUMS.txt)
+          ls -lh release-dist/
+          cat release-dist/SHA256SUMS.txt
+
+      - name: Upload unified release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sparklet-release-bundle-${{ github.sha }}
+          path: release-dist/*
+          retention-days: 30
+
+      - name: Publish rolling latest GitHub Release on push to main
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          NOTES="Automated rolling build from \`main\` (\`${SHORT_SHA}\`) — both editions are **GPL-3.0-or-later** and installable side-by-side:
+          NOTES="Automated rolling release from \`main\` (\`${SHORT_SHA}\`) — all builds are **GPL-3.0-or-later**:
 
-          - **Sparklet-full-debug.apk / Sparklet-full-release*.apk** (*Full Edition*, \`com.sparklet.app.full\`): Everything including extended wireless lab catalog (GhostESP, Bruce, Marauder, Radio Ink) and optional Webhook Alerts (Discord/Slack/ntfy/Home Assistant).
-          - **Sparklet-fdroid-debug.apk / Sparklet-fdroid-release*.apk** (*F-Droid FOSS Edition*, \`com.sparklet.app\`): 100% F-Droid-compliant build with pure maker/IoT/mesh/launcher/e-reader catalog, zero webhooks, and no proprietary metadata.
-          - **Signing**: Release APKs are automatically signed when \`KEYSTORE_BASE64\`, \`KEYSTORE_PASSWORD\`, \`KEY_ALIAS\`, and \`KEY_PASSWORD\` secrets are configured."
+          - **Sparklet-Full-Android.apk** (*Android Full Edition*, \`com.sparklet.app.full\`): Full ESP32 USB-C OTG & Wi-Fi OTA flasher, extended wireless lab catalog (GhostESP, Bruce, Marauder, Radio Ink), and optional Webhook Alerts (Discord/Slack/ntfy/Home Assistant).
+          - **Sparklet-FDroid-Android.apk** (*Android F-Droid FOSS Edition*, \`com.sparklet.app\`): 100% F-Droid-compliant build with pure maker/IoT/mesh/launcher/e-reader catalog, zero webhooks, and no proprietary metadata.
+          - **Sparklet-Windows-Setup.exe** (*Windows 11 64-bit Installer*): Full desktop installer with Start Menu/Desktop shortcuts, \`sparklet://\` deep-link handler registration, and Windows Apps & Features uninstaller.
+          - **Sparklet-Windows-Portable.exe** (*Windows 11 64-bit Portable*): Single self-contained executable storing all settings, catalog cache, and offline Field Kit files in a local \`SparkletData/\` folder next to the executable.
+          - **SHA256SUMS.txt**: Verification checksums for all four releases."
 
           if gh release view latest >/dev/null 2>&1; then
             gh release edit latest \
-              --title "Sparklet Latest Build (${SHORT_SHA})" \
+              --title "Sparklet Latest Release (${SHORT_SHA})" \
               --notes "$NOTES" \
-              --prerelease
-            gh release upload latest dist/* --clobber
+              --prerelease=false
+            gh release upload latest release-dist/* --clobber
           else
-            gh release create latest dist/* \
-              --title "Sparklet Latest Build (${SHORT_SHA})" \
-              --notes "$NOTES" \
-              --prerelease
+            gh release create latest release-dist/* \
+              --title "Sparklet Latest Release (${SHORT_SHA})" \
+              --notes "$NOTES"
           fi
 
       - name: Publish versioned GitHub Release on tag push
@@ -112,6 +196,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" dist/* \
+          gh release create "${GITHUB_REF_NAME}" release-dist/* \
             --title "Sparklet ${GITHUB_REF_NAME}" \
             --generate-notes
