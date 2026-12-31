@@ -4,14 +4,14 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Dusty Seafoam background -->
+    <!-- Dusty Seafoam Space-Age Field -->
     <path
         android:fillColor="#4E8C87"
         android:pathData="M0,0h108v108h-108z" />
-    <!-- Subtle atomic ring -->
+    <!-- Subtle inner mid-century halo ring -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#6EA9A4"
         android:strokeWidth="1.5"
-        android:pathData="M54,18 A36,36 0 1,0 54,90 A36,36 0 1,0 54,18 Z" />
+        android:pathData="M54,16 A38,38 0 1,0 54,92 A38,38 0 1,0 54,16 Z" />
 </vector>

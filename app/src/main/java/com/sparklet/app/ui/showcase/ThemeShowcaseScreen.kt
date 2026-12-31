@@ -16,13 +16,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -31,7 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,16 +40,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.sparklet.app.data.DefaultCatalogResources
+import com.sparklet.app.data.Esp32Resource
+import com.sparklet.app.data.ResourceOrigin
+import com.sparklet.app.data.ResourceSourceType
+import com.sparklet.app.ui.components.AddEsp32ResourceDialog
 import com.sparklet.app.ui.components.AtomicSectionHeader
 import com.sparklet.app.ui.components.AtomicStarburst
 import com.sparklet.app.ui.components.DustyTagPill
 import com.sparklet.app.ui.components.OscilloscopeFlashMeter
 import com.sparklet.app.ui.components.RetroPanelCard
 import com.sparklet.app.ui.components.RetroPushButton
-import com.sparklet.app.ui.components.SparkletMascotBadge
+import com.sparklet.app.ui.components.SparkletRocketEmblem
 import com.sparklet.app.ui.components.StatusJewelLamp
+import com.sparklet.app.ui.theme.SparkletFontPreset
 import com.sparklet.app.ui.theme.SparkletTheme
 import kotlinx.coroutines.delay
 
@@ -57,52 +65,28 @@ private enum class ShowcaseTab(val label: String) {
     THEME_KIT("Theme Kit"),
 }
 
-private data class SampleFirmware(
-    val name: String,
-    val version: String,
-    val chip: String,
-    val category: String,
-    val summary: String,
-    val updatedAgo: String,
-)
-
-private val sampleCatalog = listOf(
-    SampleFirmware(
-        name = "Meshtastic Pocket Node",
-        version = "v2.6.4",
-        chip = "ESP32-S3",
-        category = "Mesh Radio",
-        summary = "Off-grid LoRa messaging & telemetry firmware with auto-detected board profiles.",
-        updatedAgo = "Synced 12m ago",
-    ),
-    SampleFirmware(
-        name = "WLED Atomic Ambience",
-        version = "v0.15.0",
-        chip = "ESP32",
-        category = "Lighting",
-        summary = "Addressable LED controller with warm retro palettes and Wi-Fi presets.",
-        updatedAgo = "Synced 1h ago",
-    ),
-    SampleFirmware(
-        name = "MicroPython Space Lab",
-        version = "v1.24.1",
-        chip = "ESP32-C6",
-        category = "REPL & IoT",
-        summary = "Interactive Python runtime ready for sensors, Thread/Zigbee, and rapid tinkering.",
-        updatedAgo = "Synced 3h ago",
-    ),
-)
-
 @Composable
 fun ThemeShowcaseScreen(
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
+    fontPreset: SparkletFontPreset,
+    onSelectFontPreset: (SparkletFontPreset) -> Unit,
+    resources: List<Esp32Resource>,
+    onAddManualResource: (Esp32Resource) -> Unit,
+    onDeleteManualResource: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var selectedTab by remember { mutableStateOf(ShowcaseTab.CONSOLE) }
-    var selectedFirmwareIndex by remember { mutableIntStateOf(0) }
+    var selectedResourceId by remember(resources) {
+        mutableStateOf(resources.firstOrNull()?.id.orEmpty())
+    }
+    var showAddDialog by remember { mutableStateOf(false) }
     var isFlashing by remember { mutableStateOf(false) }
     var flashProgress by remember { mutableFloatStateOf(0.68f) }
+
+    val selectedResource = resources.firstOrNull { it.id == selectedResourceId }
+        ?: resources.firstOrNull()
+        ?: DefaultCatalogResources.first()
 
     LaunchedEffect(isFlashing) {
         if (isFlashing) {
@@ -116,6 +100,17 @@ fun ThemeShowcaseScreen(
     }
 
     val colors = SparkletTheme.colors
+
+    if (showAddDialog) {
+        AddEsp32ResourceDialog(
+            onDismiss = { showAddDialog = false },
+            onAddResource = { newResource ->
+                onAddManualResource(newResource)
+                selectedResourceId = newResource.id
+                showAddDialog = false
+            },
+        )
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -150,33 +145,83 @@ fun ThemeShowcaseScreen(
                 }
                 item {
                     UsbBoardConsoleCard(
-                        selectedFirmware = sampleCatalog[selectedFirmwareIndex],
+                        selectedResource = selectedResource,
                         isFlashing = isFlashing,
                         flashProgress = flashProgress,
                         onStartFlash = { isFlashing = true },
                     )
                 }
                 item {
-                    AtomicSectionHeader(
-                        title = "Live Firmware Database Preview",
-                        starColor = colors.coral,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            AtomicSectionHeader(
+                                title = "ESP32 Firmware Resources",
+                                starColor = colors.coral,
+                            )
+                        }
+                        Spacer(modifier = Modifier.size(10.dp))
+                        val addShape = RoundedCornerShape(50)
+                        Row(
+                            modifier = Modifier
+                                .clip(addShape)
+                                .background(colors.coral)
+                                .border(1.5.dp, colors.panelBorder, addShape)
+                                .clickable { showAddDialog = true }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Add ESP32 resource by hand",
+                                tint = MaterialTheme.colorScheme.onSecondary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "ADD BY HAND",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondary,
+                            )
+                        }
+                    }
                 }
-                items(sampleCatalog.size) { index ->
-                    val fw = sampleCatalog[index]
-                    val accent = when (index) {
-                        0 -> colors.seafoam
-                        1 -> colors.marigold
+                items(resources.size, key = { resources[it].id }) { index ->
+                    val resource = resources[index]
+                    val accent = when {
+                        resource.origin == ResourceOrigin.MANUAL -> colors.coral
+                        index % 3 == 0 -> colors.seafoam
+                        index % 3 == 1 -> colors.marigold
                         else -> colors.periwinkle
                     }
                     FirmwareCatalogCard(
-                        firmware = fw,
+                        resource = resource,
                         accentColor = accent,
-                        selected = index == selectedFirmwareIndex,
-                        onClick = { selectedFirmwareIndex = index },
+                        selected = resource.id == selectedResource.id,
+                        onClick = { selectedResourceId = resource.id },
+                        onDelete = if (resource.origin == ResourceOrigin.MANUAL) {
+                            { onDeleteManualResource(resource.id) }
+                        } else {
+                            null
+                        },
                     )
                 }
             } else {
+                item {
+                    AtomicSectionHeader(
+                        title = "Retro Display Font Switcher",
+                        starColor = colors.coral,
+                    )
+                }
+                item {
+                    FontSelectorPanel(
+                        selectedPreset = fontPreset,
+                        onSelectPreset = onSelectFontPreset,
+                    )
+                }
                 item {
                     AtomicSectionHeader(
                         title = "1950s Dusty Pigment Swatches",
@@ -193,16 +238,16 @@ fun ThemeShowcaseScreen(
                     )
                 }
                 item {
-                    TypographySpecimenPanel()
+                    TypographySpecimenPanel(fontPreset = fontPreset)
                 }
                 item {
                     AtomicSectionHeader(
-                        title = "Tactile Controls & Googie Motifs",
+                        title = "Tactile Controls & Rocket Crest",
                         starColor = colors.rose,
                     )
                 }
                 item {
-                    ControlsAndMotifsPanel()
+                    ControlsAndMotifsPanel(onOpenAddDialog = { showAddDialog = true })
                 }
             }
 
@@ -233,7 +278,7 @@ private fun SparkletTopHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SparkletMascotBadge(size = 48.dp)
+                SparkletRocketEmblem(size = 48.dp)
                 Column {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -333,7 +378,7 @@ private fun RetroTabStrip(
 
 @Composable
 private fun UsbBoardConsoleCard(
-    selectedFirmware: SampleFirmware,
+    selectedResource: Esp32Resource,
     isFlashing: Boolean,
     flashProgress: Float,
     onStartFlash: () -> Unit,
@@ -341,6 +386,11 @@ private fun UsbBoardConsoleCard(
     val colors = SparkletTheme.colors
     val telemetry = SparkletTheme.telemetry
     val percent = (flashProgress * 100).toInt()
+    val sourceShort = if (selectedResource.sourceType == ResourceSourceType.LOCAL_BINARY) {
+        "LOCAL .BIN"
+    } else {
+        "URL"
+    }
 
     RetroPanelCard(accentColor = colors.seafoam) {
         Row(
@@ -353,21 +403,23 @@ private fun UsbBoardConsoleCard(
                 label = if (isFlashing) "Flashing via USB-C" else "USB-C OTG Ready",
                 pulsing = true,
             )
-            DustyTagPill(text = selectedFirmware.chip, accentColor = colors.periwinkle)
+            DustyTagPill(text = selectedResource.chip.label, accentColor = colors.periwinkle)
         }
 
         Spacer(modifier = Modifier.height(14.dp))
 
         Text(
-            text = selectedFirmware.name,
+            text = selectedResource.name,
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "CP2102N Bridge • 921600 BAUD • 0x10000 • ${selectedFirmware.version}",
+            text = "CP2102N • 921600 BAUD • ${selectedResource.flashOffset} • ${selectedResource.version} • $sourceShort",
             style = telemetry.hexCaption,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -406,10 +458,11 @@ private fun UsbBoardConsoleCard(
 
 @Composable
 private fun FirmwareCatalogCard(
-    firmware: SampleFirmware,
+    resource: Esp32Resource,
     accentColor: Color,
     selected: Boolean,
     onClick: () -> Unit,
+    onDelete: (() -> Unit)?,
 ) {
     val colors = SparkletTheme.colors
     RetroPanelCard(
@@ -422,37 +475,143 @@ private fun FirmwareCatalogCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = firmware.name,
+                text = resource.name,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
             )
-            Text(
-                text = firmware.version,
-                style = SparkletTheme.telemetry.hexCaption,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = "${resource.version} • ${resource.flashOffset}",
+                    style = SparkletTheme.telemetry.hexCaption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (onDelete != null) {
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Remove custom ESP32 resource",
+                            tint = colors.terracotta,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = firmware.summary,
+            text = resource.summary,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (resource.origin == ResourceOrigin.MANUAL) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = resource.sourceLocation,
+                style = SparkletTheme.telemetry.hexCaption,
+                color = colors.seafoam,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         Spacer(modifier = Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DustyTagPill(text = firmware.chip, accentColor = accentColor)
-                DustyTagPill(text = firmware.category, accentColor = colors.rose)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DustyTagPill(text = resource.chip.label, accentColor = accentColor)
+                DustyTagPill(text = resource.category, accentColor = colors.rose)
+                if (resource.origin == ResourceOrigin.MANUAL) {
+                    DustyTagPill(text = "Manual", accentColor = colors.marigold)
+                }
             }
             Text(
-                text = firmware.updatedAgo,
+                text = resource.updatedLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+@Composable
+private fun FontSelectorPanel(
+    selectedPreset: SparkletFontPreset,
+    onSelectPreset: (SparkletFontPreset) -> Unit,
+) {
+    val colors = SparkletTheme.colors
+    RetroPanelCard(accentColor = colors.coral) {
+        Text(
+            text = "Choose Display Typeface",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Bundled offline in res/font/ — tap any typeface to restyle Sparklet live.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        SparkletFontPreset.entries.chunked(2).forEachIndexed { rowIdx, pair ->
+            if (rowIdx > 0) Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                pair.forEach { preset ->
+                    val selected = preset == selectedPreset
+                    val cardShape = RoundedCornerShape(14.dp)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(cardShape)
+                            .background(
+                                if (selected) {
+                                    colors.seafoam.copy(alpha = if (colors.isDark) 0.28f else 0.18f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainer
+                                },
+                            )
+                            .border(
+                                width = if (selected) 2.dp else 1.2.dp,
+                                color = if (selected) colors.seafoam else colors.panelBorder,
+                                shape = cardShape,
+                            )
+                            .clickable { onSelectPreset(preset) }
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = preset.displayName,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            if (selected) {
+                                AtomicStarburst(color = colors.coral, size = 14.dp)
+                            }
+                        }
+                        Text(
+                            text = preset.tagline,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -516,7 +675,7 @@ private fun ColorSwatchesPanel() {
 }
 
 @Composable
-private fun TypographySpecimenPanel() {
+private fun TypographySpecimenPanel(fontPreset: SparkletFontPreset) {
     val colors = SparkletTheme.colors
     val telemetry = SparkletTheme.telemetry
     RetroPanelCard(accentColor = colors.periwinkle) {
@@ -527,7 +686,7 @@ private fun TypographySpecimenPanel() {
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "Warm vintage print legibility paired with crisp instrument-console telemetry.",
+            text = "Active display preset: ${fontPreset.displayName} (${fontPreset.tagline}).",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -557,7 +716,7 @@ private fun TypographySpecimenPanel() {
 }
 
 @Composable
-private fun ControlsAndMotifsPanel() {
+private fun ControlsAndMotifsPanel(onOpenAddDialog: () -> Unit) {
     val colors = SparkletTheme.colors
     RetroPanelCard(accentColor = colors.rose) {
         Row(
@@ -567,7 +726,7 @@ private fun ControlsAndMotifsPanel() {
         ) {
             AtomicStarburst(color = colors.seafoam, size = 34.dp, showOrbit = true)
             AtomicStarburst(color = colors.coral, size = 28.dp)
-            SparkletMascotBadge(size = 56.dp)
+            SparkletRocketEmblem(size = 58.dp)
             AtomicStarburst(color = colors.marigold, size = 28.dp)
             AtomicStarburst(color = colors.periwinkle, size = 34.dp, showOrbit = true)
         }
@@ -586,8 +745,8 @@ private fun ControlsAndMotifsPanel() {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             RetroPushButton(
-                label = "Sync DB",
-                onClick = {},
+                label = "+ Manual Build",
+                onClick = onOpenAddDialog,
                 modifier = Modifier.weight(1f),
                 containerColor = colors.seafoam,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -606,15 +765,31 @@ private fun ControlsAndMotifsPanel() {
 @Preview(showBackground = true)
 @Composable
 private fun ThemeShowcaseLightPreview() {
-    SparkletTheme(darkTheme = false) {
-        ThemeShowcaseScreen(isDarkTheme = false, onToggleTheme = {})
+    SparkletTheme(darkTheme = false, fontPreset = SparkletFontPreset.RIGHTEOUS) {
+        ThemeShowcaseScreen(
+            isDarkTheme = false,
+            onToggleTheme = {},
+            fontPreset = SparkletFontPreset.RIGHTEOUS,
+            onSelectFontPreset = {},
+            resources = DefaultCatalogResources,
+            onAddManualResource = {},
+            onDeleteManualResource = {},
+        )
     }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun ThemeShowcaseDarkPreview() {
-    SparkletTheme(darkTheme = true) {
-        ThemeShowcaseScreen(isDarkTheme = true, onToggleTheme = {})
+    SparkletTheme(darkTheme = true, fontPreset = SparkletFontPreset.SPACE_GROTESK) {
+        ThemeShowcaseScreen(
+            isDarkTheme = true,
+            onToggleTheme = {},
+            fontPreset = SparkletFontPreset.SPACE_GROTESK,
+            onSelectFontPreset = {},
+            resources = DefaultCatalogResources,
+            onAddManualResource = {},
+            onDeleteManualResource = {},
+        )
     }
 }

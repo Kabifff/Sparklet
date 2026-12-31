@@ -96,11 +96,12 @@ fun AtomicStarburst(
 }
 
 /**
- * Cute 1950s Sparklet mascot: a friendly little atomic ESP32 chip buddy with
- * antennae, chip pins, and a starburst halo.
+ * 1950s Space-Age Sparklet logo emblem: a sleek retro finned rocket ascending
+ * through a tilted atomic orbital ring with dusty coral fins, periwinkle
+ * porthole, marigold thruster flame, and twin Googie 4-point starbursts.
  */
 @Composable
-fun SparkletMascotBadge(
+fun SparkletRocketEmblem(
     modifier: Modifier = Modifier,
     size: Dp = 54.dp,
 ) {
@@ -112,9 +113,9 @@ fun SparkletMascotBadge(
         val h = this.size.height
         val cx = w / 2f
         val cy = h / 2f
-        val strokeW = 2.dp.toPx()
+        val strokeW = (w * 0.036f).coerceAtLeast(1.4.dp.toPx())
 
-        // Dusty seafoam circular badge backdrop
+        // Dusty seafoam circular emblem field
         drawCircle(
             color = colors.seafoam,
             radius = w * 0.46f,
@@ -127,110 +128,120 @@ fun SparkletMascotBadge(
             style = Stroke(width = strokeW),
         )
 
-        // Retro orbital ring
-        rotate(degrees = -18f, pivot = Offset(cx, cy)) {
+        // Tilted 1950s atomic orbital ring
+        rotate(degrees = -26f, pivot = Offset(cx, cy)) {
             drawOval(
-                color = colors.marigold.copy(alpha = 0.75f),
-                topLeft = Offset(cx - w * 0.42f, cy - h * 0.17f),
-                size = Size(w * 0.84f, h * 0.34f),
-                style = Stroke(width = 1.4.dp.toPx()),
+                color = colors.marigold.copy(alpha = 0.88f),
+                topLeft = Offset(cx - w * 0.40f, cy - h * 0.15f),
+                size = Size(w * 0.80f, h * 0.30f),
+                style = Stroke(width = (w * 0.032f).coerceAtLeast(1.3.dp.toPx())),
             )
         }
 
-        // Little chip legs/pins on left and right
-        val pinLen = w * 0.09f
-        val chipW = w * 0.46f
-        val chipH = h * 0.40f
-        val chipLeft = cx - chipW / 2f
-        val chipTop = cy - chipH / 2f + h * 0.04f
+        // Ascending 1950s retro rocket rotated 38 degrees northeast
+        rotate(degrees = 38f, pivot = Offset(cx, cy)) {
+            // Outer thruster flame (dusty coral)
+            val flameOuter = Path().apply {
+                moveTo(cx - w * 0.075f, cy + h * 0.17f)
+                lineTo(cx, cy + h * 0.34f)
+                lineTo(cx + w * 0.075f, cy + h * 0.17f)
+                close()
+            }
+            drawPath(flameOuter, color = colors.coral)
+            drawPath(flameOuter, color = colors.panelBorder, style = Stroke(width = strokeW * 0.8f))
 
-        for (i in 0..2) {
-            val py = chipTop + chipH * (0.24f + i * 0.26f)
+            // Inner thruster core (dusty marigold)
+            val flameCore = Path().apply {
+                moveTo(cx - w * 0.04f, cy + h * 0.17f)
+                lineTo(cx, cy + h * 0.27f)
+                lineTo(cx + w * 0.04f, cy + h * 0.17f)
+                close()
+            }
+            drawPath(flameCore, color = colors.marigold)
+
+            // Swept tail fins (dusty coral)
+            val leftFin = Path().apply {
+                moveTo(cx - w * 0.10f, cy + h * 0.01f)
+                lineTo(cx - w * 0.22f, cy + h * 0.16f)
+                lineTo(cx - w * 0.09f, cy + h * 0.16f)
+                close()
+            }
+            val rightFin = Path().apply {
+                moveTo(cx + w * 0.10f, cy + h * 0.01f)
+                lineTo(cx + w * 0.22f, cy + h * 0.16f)
+                lineTo(cx + w * 0.09f, cy + h * 0.16f)
+                close()
+            }
+            drawPath(leftFin, color = colors.coral)
+            drawPath(leftFin, color = colors.panelBorder, style = Stroke(width = strokeW * 0.85f))
+            drawPath(rightFin, color = colors.coral)
+            drawPath(rightFin, color = colors.panelBorder, style = Stroke(width = strokeW * 0.85f))
+
+            // Rocket fuselage (warm cream)
+            val body = Path().apply {
+                moveTo(cx, cy - h * 0.30f)
+                cubicTo(
+                    cx + w * 0.11f, cy - h * 0.19f,
+                    cx + w * 0.13f, cy - h * 0.04f,
+                    cx + w * 0.10f, cy + h * 0.17f,
+                )
+                lineTo(cx - w * 0.10f, cy + h * 0.17f)
+                cubicTo(
+                    cx - w * 0.13f, cy - h * 0.04f,
+                    cx - w * 0.11f, cy - h * 0.19f,
+                    cx, cy - h * 0.30f,
+                )
+                close()
+            }
+            drawPath(body, color = surface)
+            drawPath(body, color = colors.panelBorder, style = Stroke(width = strokeW))
+
+            // Nosecone stripe (dusty marigold)
             drawLine(
                 color = colors.marigold,
-                start = Offset(chipLeft - pinLen, py),
-                end = Offset(chipLeft, py),
-                strokeWidth = 2.2.dp.toPx(),
+                start = Offset(cx - w * 0.07f, cy - h * 0.16f),
+                end = Offset(cx + w * 0.07f, cy - h * 0.16f),
+                strokeWidth = strokeW * 1.4f,
                 cap = StrokeCap.Round,
             )
-            drawLine(
-                color = colors.marigold,
-                start = Offset(chipLeft + chipW, py),
-                end = Offset(chipLeft + chipW + pinLen, py),
-                strokeWidth = 2.2.dp.toPx(),
-                cap = StrokeCap.Round,
+
+            // Porthole window (dusty periwinkle + glass glint)
+            val portY = cy - h * 0.02f
+            drawCircle(
+                color = colors.periwinkle,
+                radius = w * 0.068f,
+                center = Offset(cx, portY),
+            )
+            drawCircle(
+                color = colors.panelBorder,
+                radius = w * 0.068f,
+                center = Offset(cx, portY),
+                style = Stroke(width = strokeW * 0.8f),
+            )
+            drawCircle(
+                color = surface,
+                radius = w * 0.02f,
+                center = Offset(cx - w * 0.022f, portY - h * 0.022f),
             )
         }
 
-        // Tiny antenna with dusty coral bulb
-        drawLine(
-            color = colors.panelBorder,
-            start = Offset(cx, chipTop),
-            end = Offset(cx, chipTop - h * 0.13f),
-            strokeWidth = 1.8.dp.toPx(),
-            cap = StrokeCap.Round,
-        )
-        drawCircle(
-            color = colors.coral,
-            radius = w * 0.065f,
-            center = Offset(cx, chipTop - h * 0.15f),
-        )
-        drawCircle(
-            color = colors.panelBorder,
-            radius = w * 0.065f,
-            center = Offset(cx, chipTop - h * 0.15f),
-            style = Stroke(width = 1.3.dp.toPx()),
-        )
-
-        // Chip body
-        drawRoundRect(
-            color = surface,
-            topLeft = Offset(chipLeft, chipTop),
-            size = Size(chipW, chipH),
-            cornerRadius = CornerRadius(w * 0.11f, w * 0.11f),
-        )
-        drawRoundRect(
-            color = colors.panelBorder,
-            topLeft = Offset(chipLeft, chipTop),
-            size = Size(chipW, chipH),
-            cornerRadius = CornerRadius(w * 0.11f, w * 0.11f),
-            style = Stroke(width = 1.8.dp.toPx()),
-        )
-
-        // Cute eyes & retro smile
-        val eyeY = chipTop + chipH * 0.42f
-        val eyeOffsetX = chipW * 0.21f
-        drawCircle(
-            color = colors.panelBorder,
-            radius = w * 0.036f,
-            center = Offset(cx - eyeOffsetX, eyeY),
-        )
-        drawCircle(
-            color = colors.panelBorder,
-            radius = w * 0.036f,
-            center = Offset(cx + eyeOffsetX, eyeY),
-        )
-        // Rosy dusty cheeks
-        drawCircle(
-            color = colors.rose.copy(alpha = 0.65f),
-            radius = w * 0.038f,
-            center = Offset(cx - eyeOffsetX * 1.45f, eyeY + chipH * 0.16f),
-        )
-        drawCircle(
-            color = colors.rose.copy(alpha = 0.65f),
-            radius = w * 0.038f,
-            center = Offset(cx + eyeOffsetX * 1.45f, eyeY + chipH * 0.16f),
-        )
-        // Smile arc
-        drawArc(
-            color = colors.panelBorder,
-            startAngle = 15f,
-            sweepAngle = 150f,
-            useCenter = false,
-            topLeft = Offset(cx - chipW * 0.14f, chipTop + chipH * 0.48f),
-            size = Size(chipW * 0.28f, chipH * 0.26f),
-            style = Stroke(width = 1.7.dp.toPx(), cap = StrokeCap.Round),
-        )
+        // Twin Googie 4-point starburst accents
+        fun drawMiniStar(starX: Float, starY: Float, outerR: Float, starColor: Color) {
+            val innerR = outerR * 0.28f
+            val path = Path().apply {
+                for (i in 0 until 8) {
+                    val r = if (i % 2 == 0) outerR else innerR
+                    val angle = Math.toRadians(i * 45.0 - 90.0)
+                    val px = starX + (r * cos(angle)).toFloat()
+                    val py = starY + (r * sin(angle)).toFloat()
+                    if (i == 0) moveTo(px, py) else lineTo(px, py)
+                }
+                close()
+            }
+            drawPath(path, color = starColor)
+        }
+        drawMiniStar(w * 0.24f, h * 0.25f, w * 0.085f, surface)
+        drawMiniStar(w * 0.77f, h * 0.74f, w * 0.065f, colors.marigold)
     }
 }
 

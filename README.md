@@ -1,12 +1,12 @@
 # Sparklet ✨
 
-**Sparklet** is a 1950s retro-futuristic Android app for connecting to **ESP32** boards over **USB-C (OTG)** and flashing firmware from a constantly updated cloud database.
+**Sparklet** is a 1950s retro-futuristic Android app for connecting to **ESP32** boards over **USB-C (OTG)** and flashing firmware from a constantly updated database — or from custom ESP32 firmware resources you add by hand.
 
 ---
 
 ## Visual Theme: *Atomic Diner & Control Room*
 
-Sparklet pairs playful mid-century Space Age & Googie industrial design with a warm, colorful palette of **dusty 1950s pigments**:
+Sparklet pairs playful mid-century Space Age & Googie industrial design with a warm, colorful palette of **dusty 1950s pigments** and a **1950s atomic ray-rocket crest emblem**:
 
 | Token | Role | Daylight Diner (Light) | Control Room (Dark) |
 | :--- | :--- | :--- | :--- |
@@ -18,9 +18,16 @@ Sparklet pairs playful mid-century Space Age & Googie industrial design with a w
 | **Dusty Sage** | Connected / Verified Lamp | `#6D8E6B` | `#93B591` |
 | **Vintage Cream / Bakelite** | Canvas Surface | `#F4EDE0` | `#1C2228` |
 
-### Signature UI Components (`ui/components/RetroComponents.kt`)
-- **`SparkletMascotBadge`** — Custom Canvas-drawn smiling atomic ESP32 chip buddy
-- **`AtomicStarburst`** — Googie 4-point starbursts & orbital ellipses
+### Bundled Retro Display Fonts (`app/src/main/res/font/`)
+Switch live inside the app between four typography presets (all bundled offline):
+- **Righteous** — 1950s Space-Age rounded-geometric display
+- **Space Grotesk** — Technical mid-century geometric sans
+- **Syne** — Wide avant-garde atomic poster display
+- **Classic Sans** — Clean geometric system baseline
+
+### Signature UI Components (`ui/components/`)
+- **`SparkletRocketEmblem`** — Custom Canvas-drawn 1950s atomic ray-rocket crest with orbital ring & Googie starbursts
+- **`AddEsp32ResourceDialog`** — Manual ESP32 resource dialog supporting remote `.bin`/manifest URLs or local `.bin` file picking, chip family selection, hex flash offset validation, and local persistence
 - **`RetroPanelCard`** — Print-ink bordered instrument cards with offset shadows & enamel stripes
 - **`RetroPushButton`** — Tactile 3D control-deck push buttons with animated depression
 - **`StatusJewelLamp`** — Glowing vintage bakelite indicator lamps for USB-C link state
