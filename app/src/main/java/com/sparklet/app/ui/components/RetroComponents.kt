@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package com.sparklet.app.ui.components
 
 import androidx.compose.animation.core.FastOutSlowInEasing

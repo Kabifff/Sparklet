@@ -1,15 +1,18 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package com.sparklet.app.data
 
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.zip.ZipInputStream
 
 data class CatalogSyncResult(
     val entries: List<Esp32Resource>,
@@ -22,7 +25,7 @@ data class CatalogSyncResult(
 /**
  * Syncs Sparklet's constantly updated ESP32 firmware database from GitHub with
  * HTTP ETag conditional caching, and loads/verifies `.bin` firmware binaries
- * from remote HTTPS URLs or local Android storage URIs.
+ * from remote HTTPS URLs, official `.zip` release bundles, or local Android URIs.
  */
 class CatalogRepository(
     private val context: Context,
@@ -94,31 +97,52 @@ class CatalogRepository(
         }
 
     /**
-     * Downloads a remote `.bin` image (following HTTP redirects with progress callbacks)
-     * or reads a manually added local `.bin` file, verifying SHA-256 when provided.
+     * Loads and verifies a single [FlashSegment] binary (supporting direct `.bin` URLs,
+     * `.zip` release bundles via `zipEntryRegex`, and local Android storage files).
      */
-    suspend fun loadFirmwareBytes(
-        resource: Esp32Resource,
+    suspend fun loadSegmentBytes(
+        segment: FlashSegment,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): ByteArray = withContext(Dispatchers.IO) {
-        val bytes = when (resource.sourceType) {
-            ResourceSourceType.REMOTE_URL -> downloadBinary(resource.sourceLocation, onProgress)
-            ResourceSourceType.LOCAL_BINARY -> readLocalBinary(resource.sourceLocation, onProgress)
+        val rawBytes = when (segment.sourceType) {
+            ResourceSourceType.REMOTE_URL -> downloadBinary(segment.sourceLocation, onProgress)
+            ResourceSourceType.LOCAL_BINARY -> readLocalBinary(segment.sourceLocation, onProgress)
         }
-        if (bytes.isEmpty()) {
-            throw IOException("Loaded firmware binary is empty (0 bytes).")
+        if (rawBytes.isEmpty()) {
+            throw IOException("Loaded binary for '${segment.label}' is empty (0 bytes).")
         }
-        val expectedSha = resource.sha256.trim().lowercase()
+
+        val expectedSha = segment.sha256.trim().lowercase()
+        val zipPattern = segment.zipEntryRegex.trim()
+
+        if (zipPattern.isNotEmpty()) {
+            // If SHA-256 was recorded on the outer GitHub release archive, verify before extracting
+            if (expectedSha.isNotEmpty()) {
+                val archiveSha = sha256Hex(rawBytes)
+                if (archiveSha != expectedSha) {
+                    throw IOException(
+                        "Archive SHA-256 mismatch for '${segment.label}'! Expected ${expectedSha.take(12)}…, got ${archiveSha.take(12)}…",
+                    )
+                }
+            }
+            return@withContext extractZipEntry(rawBytes, zipPattern)
+        }
+
         if (expectedSha.isNotEmpty()) {
-            val actualSha = sha256Hex(bytes)
+            val actualSha = sha256Hex(rawBytes)
             if (actualSha != expectedSha) {
                 throw IOException(
-                    "SHA-256 mismatch! Expected ${expectedSha.take(12)}…, got ${actualSha.take(12)}…",
+                    "SHA-256 mismatch for '${segment.label}'! Expected ${expectedSha.take(12)}…, got ${actualSha.take(12)}…",
                 )
             }
         }
-        bytes
+        rawBytes
     }
+
+    suspend fun loadFirmwareBytes(
+        resource: Esp32Resource,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+    ): ByteArray = loadSegmentBytes(resource.resolvedSegments().first(), onProgress)
 
     private fun downloadBinary(
         urlStr: String,
@@ -141,7 +165,9 @@ class CatalogRepository(
                     throw IOException("Failed to download firmware (HTTP $code)")
                 }
                 val total = conn.contentLengthLong
-                val out = ByteArrayOutputStream(if (total > 0) total.toInt().coerceAtMost(8 * 1024 * 1024) else 262_144)
+                val out = ByteArrayOutputStream(
+                    if (total > 0) total.toInt().coerceAtMost(16 * 1024 * 1024) else 262_144,
+                )
                 val buf = ByteArray(16_384)
                 var readTotal = 0L
                 conn.inputStream.use { input ->
@@ -181,18 +207,17 @@ class CatalogRepository(
     }
 
     private fun openHttpConnection(urlStr: String, etag: String?): HttpURLConnection {
-        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+        return (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 15_000
-            readTimeout = 30_000
+            readTimeout = 45_000
             instanceFollowRedirects = false
-            setRequestProperty("User-Agent", "Sparklet-Android/0.2")
+            setRequestProperty("User-Agent", "Sparklet-Android/0.3")
             setRequestProperty("Accept", "application/json, application/octet-stream, */*")
             if (!etag.isNullOrBlank()) {
                 setRequestProperty("If-None-Match", etag)
             }
         }
-        return conn
     }
 
     companion object {
@@ -202,6 +227,23 @@ class CatalogRepository(
         fun sha256Hex(bytes: ByteArray): String {
             val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
             return digest.joinToString("") { "%02x".format(it) }
+        }
+
+        fun extractZipEntry(zipBytes: ByteArray, entryRegex: String): ByteArray {
+            val regex = Regex(entryRegex)
+            ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+                while (true) {
+                    val entry = zis.nextEntry ?: break
+                    if (!entry.isDirectory && regex.containsMatchIn(entry.name)) {
+                        val extracted = zis.readBytes()
+                        if (extracted.isEmpty()) {
+                            throw IOException("Matched zip entry '${entry.name}' is empty.")
+                        }
+                        return extracted
+                    }
+                }
+            }
+            throw IOException("No firmware file matching /$entryRegex/ found inside zip archive.")
         }
     }
 }

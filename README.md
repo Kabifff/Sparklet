@@ -1,34 +1,53 @@
 # Sparklet ✨
 
-**Sparklet** is a 1950s retro-futuristic Android app for connecting to **ESP32** boards over **USB-C (OTG)** and flashing firmware directly from a constantly auto-updated GitHub database — or from custom ESP32 firmware URLs and local `.bin` files you add by hand.
+**Sparklet** is a free, open-source (**GPL-3.0-or-later**) 1950s retro-futuristic Android app for connecting to **ESP32** boards over **USB-C (OTG)** and flashing firmware from a constantly auto-updated database — or from custom single-image and multi-part profiles you add by hand.
 
 ---
 
 ## Core Capabilities
 
-### 1. Real USB-C (OTG) ESP32 ROM Bootloader Flasher
-- Built on `usb-serial-for-android` (`3.8.1`) + a pure-Kotlin Espressif SLIP bootloader engine (`app/src/main/java/com/sparklet/app/flasher/`):
+### 1. Real USB-C (OTG) ESP32 Flasher & Multi-Part Profiles
+- Built on `usb-serial-for-android` (`3.8.1`, MIT) + a pure-Kotlin Espressif SLIP bootloader engine (`app/src/main/java/com/sparklet/app/flasher/`):
   - **Supported USB-C Bridges**: Espressif native USB-JTAG/CDC (`0x303A` — ESP32-S2/S3/C3/C6/H2), Silicon Labs `CP2102`/`CP2104`/`CP2102N` (`0x10C4`), WCH `CH340`/`CH341`/`CH9102` (`0x1A86`), and FTDI (`0x0403`).
-  - **Auto-Reset & Chip Probing**: Automatic DTR/RTS and native USB-JTAG bootloader entry, SLIP `SYNC`, and silicon detection via `READ_REG(0x40001000)` (`ESP32`, `ESP32-S2`, `ESP32-S3`, `ESP32-C3`, `ESP32-C6`, `ESP32-H2`).
-  - **Fast Compressed Flashing**: Uses zlib-compressed `FLASH_DEFL_BEGIN` / `FLASH_DEFL_DATA` / `FLASH_DEFL_END` writes with configurable baud rates (`115200` / `460800` / `921600`), SHA-256 verification before flashing, live progress + KB/s readout, and post-flash RTS hard reset.
-  - **Live UART Serial Monitor**: Read live `115200 8N1` boot logs right after flashing and trigger hardware resets from the **Serial & Theme** tab.
+  - **Single-Image & Multi-Part Flashing**: Flash merged factory images (`0x0`) OR multi-part profiles (**Bootloader** + **Partitions** + **`boot_app0`** + **Application**) in a single ROM bootloader session with zlib compression (`FLASH_DEFL_BEGIN` / `DATA` / `END`), SHA-256 verification, and automatic `.zip` release extraction (used for official Meshtastic bundles).
+  - **Auto-Reset, Chip Probing & Serial Monitor**: Automatic DTR/RTS and native USB-JTAG bootloader entry, silicon magic detection (`READ_REG 0x40001000`), configurable baud rates (`115200` / `460800` / `921600`), post-flash RTS hard reset, and a live `115200 8N1` UART serial monitor.
 
-### 2. Constantly Auto-Updating Firmware Database
-- Tracked sources live in [`catalog/sources.json`](catalog/sources.json) (WLED, Tasmota32 factory images, Bruce, ESP32 Marauder, and easy to extend).
-- [`.github/workflows/update-catalog.yml`](.github/workflows/update-catalog.yml) runs [`scripts/update_catalog.py`](scripts/update_catalog.py) **every 6 hours** (and on manual dispatch) to refresh [`catalog/firmware-catalog.json`](catalog/firmware-catalog.json) with the newest release tags, direct `.bin` URLs, file sizes, and SHA-256 digests.
-- The Android app syncs `firmware-catalog.json` over HTTPS with `ETag` conditional caching and full offline fallback, plus supports adding custom ESP32 firmware URLs or local `.bin` binaries by hand.
+### 2. Constantly Auto-Updating Firmware Database (26+ Live Builds)
+- Tracked open-source ESP32 projects in [`catalog/sources.json`](catalog/sources.json):
+  - **WLED** (`MIT`) — Complete 4-part profiles (bootloader + partitions + `boot_app0` + latest app) for ESP32, ESP32-S3, and ESP32-C3, plus ESP32-S2
+  - **MicroPython** (`MIT`) — Official builds for ESP32, ESP32-S3, ESP32-C3, and ESP32-C6
+  - **Meshtastic** (`GPL-3.0`) — Official release zip factory images for Heltec V3, LILYGO T-Deck, LILYGO T-Beam, and Heltec Wireless Tracker
+  - **ESPHome Web Ready** (`MIT`) — Official factory images for ESP32, ESP32-S3, ESP32-C3, ESP32-C6, and ESP32-S2
+  - **Tasmota32** (`GPL-3.0`) — Merged factory images for ESP32, ESP32-S3, ESP32-C3, and ESP32-C6
+  - **Bruce** (`AGPL-3.0`) & **ESP32 Marauder** (`MIT`)
+- [`.github/workflows/update-catalog.yml`](.github/workflows/update-catalog.yml) runs [`scripts/update_catalog.py`](scripts/update_catalog.py) **every 6 hours** to refresh [`catalog/firmware-catalog.json`](catalog/firmware-catalog.json).
+- Sparklet syncs `firmware-catalog.json` over HTTPS with HTTP `ETag` caching and offline fallback, and lets you add custom single-image or multi-part ESP32 profiles by hand (URL or local `.bin` files).
 
-### 3. 1950s Retro-Futuristic Visual Theme (*Atomic Diner & Control Room*)
+### 3. Automated APK Builds & Releases (GitHub Actions)
+- [`.github/workflows/build-apks.yml`](.github/workflows/build-apks.yml) runs unit tests and builds **Debug** and **Release** APKs (plus `SHA256SUMS.txt`) on **every push to `main`** and every `v*` tag:
+  - Uploads APKs as workflow artifacts on every push and PR.
+  - Updates the rolling **`latest`** GitHub Pre-Release on every push to `main`, and publishes permanent versioned Releases on `v*` tags.
+  - To enable signed Release APKs automatically, add four repository secrets in **Settings → Secrets and variables → Actions**: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`.
+
+### 4. 1950s Retro-Futuristic Visual Theme (*Atomic Diner & Control Room*)
 - Warm dusty pigment palette across **Daylight Diner** (light) and **Control Room** (dark) modes.
-- Custom 1950s **Atomic Ray-Rocket Crest** adaptive icon & Compose emblem (`SparkletRocketEmblem`).
+- Custom 1950s **Atomic Ray-Rocket Crest** adaptive launcher icon & Compose emblem (`SparkletRocketEmblem`).
 - Four live-switchable display fonts bundled offline in `app/src/main/res/font/`: **Righteous**, **Space Grotesk**, **Syne**, and **Classic Sans**.
 
 ---
 
-## Building & Testing
+## Building & Testing Locally
 
 ```bash
-./gradlew assembleDebug
 ./gradlew testDebugUnitTest
+./gradlew assembleDebug assembleRelease
 python3 scripts/update_catalog.py
 ```
+
+---
+
+## License
+
+Sparklet is free software: you can redistribute it and/or modify it under the terms of the **GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version** (`GPL-3.0-or-later`).
+
+See [`LICENSE`](LICENSE) for the full GPL v3.0 license text and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for compatible MIT, Apache 2.0, and SIL OFL 1.1 notices.

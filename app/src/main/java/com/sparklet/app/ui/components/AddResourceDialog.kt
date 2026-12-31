@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package com.sparklet.app.ui.components
 
 import android.net.Uri
@@ -17,9 +18,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -27,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,13 +50,22 @@ import com.sparklet.app.data.DefaultResourceCategories
 import com.sparklet.app.data.Esp32ChipFamily
 import com.sparklet.app.data.Esp32Resource
 import com.sparklet.app.data.Esp32ResourceValidator
+import com.sparklet.app.data.FlashSegment
 import com.sparklet.app.data.ResourceOrigin
 import com.sparklet.app.data.ResourceSourceType
 import com.sparklet.app.ui.theme.SparkletTheme
 
+private data class SegmentDraft(
+    val label: String,
+    val flashOffset: String,
+    val sourceType: ResourceSourceType,
+    val sourceLocation: String,
+)
+
 /**
- * 1950s retro-futuristic dialog for adding an ESP32 firmware resource by hand
- * (either via a direct firmware/release URL or a local .bin file picked from storage).
+ * 1950s retro-futuristic dialog for adding an ESP32 firmware resource by hand.
+ * Supports both single-image flashing and multi-part profiles (bootloader +
+ * partitions + boot_app0 + application offsets in one profile).
  */
 @Composable
 fun AddEsp32ResourceDialog(
@@ -58,6 +75,7 @@ fun AddEsp32ResourceDialog(
     val context = LocalContext.current
     val colors = SparkletTheme.colors
 
+    var isMultiPart by remember { mutableStateOf(false) }
     var sourceType by remember { mutableStateOf(ResourceSourceType.REMOTE_URL) }
     var name by remember { mutableStateOf("") }
     var version by remember { mutableStateOf("v1.0.0") }
@@ -69,19 +87,39 @@ fun AddEsp32ResourceDialog(
     var summary by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
+    var segmentDrafts by remember {
+        mutableStateOf(
+            listOf(
+                SegmentDraft("Bootloader", chip.defaultBootloaderOffset, ResourceSourceType.LOCAL_BINARY, ""),
+                SegmentDraft("Partitions", "0x8000", ResourceSourceType.LOCAL_BINARY, ""),
+                SegmentDraft("Application", "0x10000", ResourceSourceType.LOCAL_BINARY, ""),
+            ),
+        )
+    }
+    var pendingPickIndex by remember { mutableIntStateOf(-1) }
+
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
         if (uri != null) {
-            sourceLocation = uri.toString()
             errorMessage = null
-            if (name.isBlank()) {
-                val displayName = resolveDisplayName(context, uri)
-                if (!displayName.isNullOrBlank()) {
-                    name = displayName.removeSuffix(".bin").removeSuffix(".BIN")
+            if (isMultiPart && pendingPickIndex in segmentDrafts.indices) {
+                val idx = pendingPickIndex
+                segmentDrafts = segmentDrafts.mapIndexed { i, seg ->
+                    if (i == idx) seg.copy(sourceType = ResourceSourceType.LOCAL_BINARY, sourceLocation = uri.toString())
+                    else seg
+                }
+            } else {
+                sourceLocation = uri.toString()
+                if (name.isBlank()) {
+                    val displayName = resolveDisplayName(context, uri)
+                    if (!displayName.isNullOrBlank()) {
+                        name = displayName.removeSuffix(".bin").removeSuffix(".BIN")
+                    }
                 }
             }
         }
+        pendingPickIndex = -1
     }
 
     Dialog(
@@ -91,13 +129,12 @@ fun AddEsp32ResourceDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 24.dp),
+                .padding(horizontal = 16.dp, vertical = 20.dp),
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(2.dp, colors.panelBorder),
         ) {
             Column {
-                // Retro enamel stripe
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -130,7 +167,11 @@ fun AddEsp32ResourceDialog(
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = "MANUAL FIRMWARE URL OR LOCAL .BIN",
+                                text = if (isMultiPart) {
+                                    "MULTI-PART PROFILE (BOOT + PARTITIONS + APP)"
+                                } else {
+                                    "SINGLE FIRMWARE URL OR LOCAL .BIN"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -138,7 +179,7 @@ fun AddEsp32ResourceDialog(
                         AtomicStarburst(color = colors.marigold, size = 22.dp)
                     }
 
-                    // Source Type Switcher
+                    // Single Image vs Multi-Part Profile mode toggle
                     val toggleShape = RoundedCornerShape(50)
                     Row(
                         modifier = Modifier
@@ -149,31 +190,26 @@ fun AddEsp32ResourceDialog(
                             .padding(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        ResourceSourceType.entries.forEach { option ->
-                            val selected = option == sourceType
+                        listOf(false to "Single Image", true to "Multi-Part Profile").forEach { (multi, label) ->
+                            val selected = isMultiPart == multi
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(toggleShape)
-                                    .background(
-                                        if (selected) colors.seafoam else Color.Transparent,
-                                    )
+                                    .background(if (selected) colors.plum else Color.Transparent)
                                     .then(
-                                        if (selected) {
-                                            Modifier.border(1.3.dp, colors.panelBorder, toggleShape)
-                                        } else {
-                                            Modifier
-                                        },
+                                        if (selected) Modifier.border(1.3.dp, colors.panelBorder, toggleShape)
+                                        else Modifier,
                                     )
                                     .clickable {
-                                        sourceType = option
+                                        isMultiPart = multi
                                         errorMessage = null
                                     }
                                     .padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = option.label.uppercase(),
+                                    text = label.uppercase(),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (selected) {
                                         MaterialTheme.colorScheme.onPrimary
@@ -199,53 +235,14 @@ fun AddEsp32ResourceDialog(
                             errorMessage = null
                         },
                         label = { Text("Resource Name") },
-                        placeholder = { Text("e.g. Custom LoRa Beacon") },
+                        placeholder = { Text(if (isMultiPart) "e.g. Custom ESP-IDF Release" else "e.g. Custom LoRa Beacon") },
                         singleLine = true,
                         colors = fieldColors,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
 
-                    if (sourceType == ResourceSourceType.REMOTE_URL) {
-                        OutlinedTextField(
-                            value = sourceLocation,
-                            onValueChange = {
-                                sourceLocation = it
-                                errorMessage = null
-                            },
-                            label = { Text("Firmware URL (.bin or manifest)") },
-                            placeholder = { Text("https://example.com/firmware.bin") },
-                            singleLine = true,
-                            colors = fieldColors,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            RetroPushButton(
-                                label = if (sourceLocation.isBlank()) "Browse Local .bin File" else "Change Selected .bin File",
-                                onClick = { filePicker.launch(arrayOf("application/octet-stream", "*/*")) },
-                                containerColor = colors.periwinkle,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            OutlinedTextField(
-                                value = sourceLocation,
-                                onValueChange = {
-                                    sourceLocation = it
-                                    errorMessage = null
-                                },
-                                label = { Text("File URI or Path") },
-                                placeholder = { Text("content://... or /sdcard/Download/app.bin") },
-                                singleLine = true,
-                                colors = fieldColors,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-
-                    // Target Chip Selector
+                    // Target Chip Selector (auto-adjusts default bootloader offset 0x1000 vs 0x0)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = "TARGET ESP32 CHIP",
@@ -263,10 +260,347 @@ fun AddEsp32ResourceDialog(
                                     text = family.label,
                                     selected = family == chip,
                                     accentColor = colors.periwinkle,
-                                    onClick = { chip = family },
+                                    onClick = {
+                                        chip = family
+                                        segmentDrafts = segmentDrafts.mapIndexed { idx, seg ->
+                                            if (idx == 0 && seg.label.equals("Bootloader", ignoreCase = true)) {
+                                                seg.copy(flashOffset = family.defaultBootloaderOffset)
+                                            } else {
+                                                seg
+                                            }
+                                        }
+                                    },
                                 )
                             }
                         }
+                    }
+
+                    if (!isMultiPart) {
+                        // Single-image source switcher
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(toggleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .border(1.5.dp, colors.panelBorder, toggleShape)
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            ResourceSourceType.entries.forEach { option ->
+                                val selected = option == sourceType
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(toggleShape)
+                                        .background(if (selected) colors.seafoam else Color.Transparent)
+                                        .then(
+                                            if (selected) Modifier.border(1.3.dp, colors.panelBorder, toggleShape)
+                                            else Modifier,
+                                        )
+                                        .clickable {
+                                            sourceType = option
+                                            errorMessage = null
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = option.label.uppercase(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        if (sourceType == ResourceSourceType.REMOTE_URL) {
+                            OutlinedTextField(
+                                value = sourceLocation,
+                                onValueChange = {
+                                    sourceLocation = it
+                                    errorMessage = null
+                                },
+                                label = { Text("Firmware URL (.bin or release .zip)") },
+                                placeholder = { Text("https://example.com/firmware.bin") },
+                                singleLine = true,
+                                colors = fieldColors,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                RetroPushButton(
+                                    label = if (sourceLocation.isBlank()) "Browse Local .bin File" else "Change Selected .bin File",
+                                    onClick = {
+                                        pendingPickIndex = -1
+                                        filePicker.launch(arrayOf("application/octet-stream", "*/*"))
+                                    },
+                                    containerColor = colors.periwinkle,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                OutlinedTextField(
+                                    value = sourceLocation,
+                                    onValueChange = {
+                                        sourceLocation = it
+                                        errorMessage = null
+                                    },
+                                    label = { Text("File URI or Path") },
+                                    placeholder = { Text("content://... or /sdcard/Download/app.bin") },
+                                    singleLine = true,
+                                    colors = fieldColors,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = version,
+                                onValueChange = { version = it },
+                                label = { Text("Version") },
+                                singleLine = true,
+                                colors = fieldColors,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f),
+                            )
+                            OutlinedTextField(
+                                value = flashOffset,
+                                onValueChange = {
+                                    flashOffset = it
+                                    errorMessage = null
+                                },
+                                label = { Text("Flash Offset") },
+                                singleLine = true,
+                                textStyle = SparkletTheme.telemetry.readoutMedium,
+                                colors = fieldColors,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    } else {
+                        // Multi-part segment editor
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "FLASH SEGMENTS (${segmentDrafts.size})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            val addSegShape = RoundedCornerShape(50)
+                            Row(
+                                modifier = Modifier
+                                    .clip(addSegShape)
+                                    .background(colors.seafoam)
+                                    .border(1.2.dp, colors.panelBorder, addSegShape)
+                                    .clickable {
+                                        val nextOffset = when (segmentDrafts.size) {
+                                            3 -> "0xE000"
+                                            else -> "0x290000"
+                                        }
+                                        val nextLabel = when (segmentDrafts.size) {
+                                            3 -> "boot_app0"
+                                            else -> "Partition ${segmentDrafts.size + 1}"
+                                        }
+                                        segmentDrafts = segmentDrafts + SegmentDraft(
+                                            label = nextLabel,
+                                            flashOffset = nextOffset,
+                                            sourceType = ResourceSourceType.LOCAL_BINARY,
+                                            sourceLocation = "",
+                                        )
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "Add flash segment",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = "ADD PART",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            }
+                        }
+
+                        segmentDrafts.forEachIndexed { idx, draft ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                    .border(1.3.dp, colors.panelBorder, RoundedCornerShape(14.dp))
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "PART #${idx + 1}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.plum,
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        val miniShape = RoundedCornerShape(50)
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(miniShape)
+                                                .background(
+                                                    if (draft.sourceType == ResourceSourceType.REMOTE_URL) colors.seafoam
+                                                    else colors.periwinkle,
+                                                )
+                                                .border(1.dp, colors.panelBorder, miniShape)
+                                                .clickable {
+                                                    val toggled = if (draft.sourceType == ResourceSourceType.REMOTE_URL) {
+                                                        ResourceSourceType.LOCAL_BINARY
+                                                    } else {
+                                                        ResourceSourceType.REMOTE_URL
+                                                    }
+                                                    segmentDrafts = segmentDrafts.mapIndexed { i, s ->
+                                                        if (i == idx) s.copy(sourceType = toggled) else s
+                                                    }
+                                                }
+                                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                                        ) {
+                                            Text(
+                                                text = if (draft.sourceType == ResourceSourceType.REMOTE_URL) "URL" else "FILE",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onPrimary,
+                                            )
+                                        }
+
+                                        if (segmentDrafts.size > 1) {
+                                            IconButton(
+                                                onClick = {
+                                                    segmentDrafts = segmentDrafts.filterIndexed { i, _ -> i != idx }
+                                                },
+                                                modifier = Modifier.size(22.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Close,
+                                                    contentDescription = "Remove segment",
+                                                    tint = colors.terracotta,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    OutlinedTextField(
+                                        value = draft.label,
+                                        onValueChange = { v ->
+                                            segmentDrafts = segmentDrafts.mapIndexed { i, s ->
+                                                if (i == idx) s.copy(label = v) else s
+                                            }
+                                        },
+                                        label = { Text("Part Label") },
+                                        singleLine = true,
+                                        colors = fieldColors,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.weight(1.2f),
+                                    )
+                                    OutlinedTextField(
+                                        value = draft.flashOffset,
+                                        onValueChange = { v ->
+                                            segmentDrafts = segmentDrafts.mapIndexed { i, s ->
+                                                if (i == idx) s.copy(flashOffset = v) else s
+                                            }
+                                        },
+                                        label = { Text("Offset") },
+                                        singleLine = true,
+                                        textStyle = SparkletTheme.telemetry.readoutMedium,
+                                        colors = fieldColors,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.weight(0.9f),
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    OutlinedTextField(
+                                        value = draft.sourceLocation,
+                                        onValueChange = { v ->
+                                            segmentDrafts = segmentDrafts.mapIndexed { i, s ->
+                                                if (i == idx) s.copy(sourceLocation = v) else s
+                                            }
+                                        },
+                                        label = {
+                                            Text(
+                                                if (draft.sourceType == ResourceSourceType.REMOTE_URL) {
+                                                    "https://...bin"
+                                                } else {
+                                                    "Picked .bin URI or path"
+                                                },
+                                            )
+                                        },
+                                        singleLine = true,
+                                        textStyle = SparkletTheme.telemetry.hexCaption,
+                                        colors = fieldColors,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (draft.sourceType == ResourceSourceType.LOCAL_BINARY) {
+                                        val pickShape = RoundedCornerShape(10.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(pickShape)
+                                                .background(colors.marigold)
+                                                .border(1.3.dp, colors.panelBorder, pickShape)
+                                                .clickable {
+                                                    pendingPickIndex = idx
+                                                    filePicker.launch(arrayOf("application/octet-stream", "*/*"))
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 14.dp),
+                                        ) {
+                                            Text(
+                                                text = "PICK",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onTertiary,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = version,
+                            onValueChange = { version = it },
+                            label = { Text("Profile Version") },
+                            singleLine = true,
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
 
                     // Category Selector
@@ -293,37 +627,6 @@ fun AddEsp32ResourceDialog(
                         }
                     }
 
-                    // Version + Flash Offset side-by-side
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        OutlinedTextField(
-                            value = version,
-                            onValueChange = { version = it },
-                            label = { Text("Version") },
-                            placeholder = { Text("v1.0.0") },
-                            singleLine = true,
-                            colors = fieldColors,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f),
-                        )
-                        OutlinedTextField(
-                            value = flashOffset,
-                            onValueChange = {
-                                flashOffset = it
-                                errorMessage = null
-                            },
-                            label = { Text("Flash Offset") },
-                            placeholder = { Text("0x10000") },
-                            singleLine = true,
-                            textStyle = SparkletTheme.telemetry.readoutMedium,
-                            colors = fieldColors,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-
                     OutlinedTextField(
                         value = summary,
                         onValueChange = { summary = it },
@@ -336,16 +639,18 @@ fun AddEsp32ResourceDialog(
                         modifier = Modifier.fillMaxWidth(),
                     )
 
-                    OutlinedTextField(
-                        value = sha256,
-                        onValueChange = { sha256 = it },
-                        label = { Text("SHA-256 Checksum (optional)") },
-                        singleLine = true,
-                        textStyle = SparkletTheme.telemetry.hexCaption,
-                        colors = fieldColors,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    if (!isMultiPart) {
+                        OutlinedTextField(
+                            value = sha256,
+                            onValueChange = { sha256 = it },
+                            label = { Text("SHA-256 Checksum (optional)") },
+                            singleLine = true,
+                            textStyle = SparkletTheme.telemetry.hexCaption,
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
 
                     if (errorMessage != null) {
                         Text(
@@ -369,38 +674,71 @@ fun AddEsp32ResourceDialog(
                             modifier = Modifier.weight(1f),
                         )
                         RetroPushButton(
-                            label = "Save Resource",
+                            label = if (isMultiPart) "Save Profile" else "Save Resource",
                             onClick = {
-                                val error = Esp32ResourceValidator.validate(
-                                    name = name,
-                                    sourceType = sourceType,
-                                    sourceLocation = sourceLocation,
-                                    flashOffset = flashOffset,
-                                )
-                                if (error != null) {
-                                    errorMessage = error
+                                if (isMultiPart) {
+                                    val segments = segmentDrafts.map { draft ->
+                                        FlashSegment(
+                                            label = draft.label.trim(),
+                                            flashOffset = Esp32ResourceValidator.normalizeFlashOffset(draft.flashOffset),
+                                            sourceType = draft.sourceType,
+                                            sourceLocation = draft.sourceLocation.trim(),
+                                        )
+                                    }
+                                    val error = Esp32ResourceValidator.validateMultiPart(name, segments)
+                                    if (error != null) {
+                                        errorMessage = error
+                                    } else {
+                                        onAddResource(
+                                            Esp32Resource(
+                                                name = name.trim(),
+                                                version = version.trim().ifEmpty { "custom" },
+                                                chip = chip,
+                                                category = category,
+                                                summary = summary.trim().ifEmpty {
+                                                    "Multi-part flash profile (${segments.size} segments)."
+                                                },
+                                                sourceType = segments.first().sourceType,
+                                                sourceLocation = segments.first().sourceLocation,
+                                                flashOffset = segments.first().flashOffset,
+                                                segments = segments,
+                                                origin = ResourceOrigin.MANUAL,
+                                                updatedLabel = "Added manually",
+                                            ),
+                                        )
+                                    }
                                 } else {
-                                    onAddResource(
-                                        Esp32Resource(
-                                            name = name.trim(),
-                                            version = version.trim().ifEmpty { "custom" },
-                                            chip = chip,
-                                            category = category,
-                                            summary = summary.trim().ifEmpty {
-                                                if (sourceType == ResourceSourceType.REMOTE_URL) {
-                                                    "Custom remote firmware resource added by hand."
-                                                } else {
-                                                    "Local binary image staged for USB-C flashing."
-                                                }
-                                            },
-                                            sourceType = sourceType,
-                                            sourceLocation = sourceLocation.trim(),
-                                            flashOffset = Esp32ResourceValidator.normalizeFlashOffset(flashOffset),
-                                            sha256 = sha256.trim(),
-                                            origin = ResourceOrigin.MANUAL,
-                                            updatedLabel = "Added manually",
-                                        ),
+                                    val error = Esp32ResourceValidator.validate(
+                                        name = name,
+                                        sourceType = sourceType,
+                                        sourceLocation = sourceLocation,
+                                        flashOffset = flashOffset,
                                     )
+                                    if (error != null) {
+                                        errorMessage = error
+                                    } else {
+                                        onAddResource(
+                                            Esp32Resource(
+                                                name = name.trim(),
+                                                version = version.trim().ifEmpty { "custom" },
+                                                chip = chip,
+                                                category = category,
+                                                summary = summary.trim().ifEmpty {
+                                                    if (sourceType == ResourceSourceType.REMOTE_URL) {
+                                                        "Custom remote firmware resource added by hand."
+                                                    } else {
+                                                        "Local binary image staged for USB-C flashing."
+                                                    }
+                                                },
+                                                sourceType = sourceType,
+                                                sourceLocation = sourceLocation.trim(),
+                                                flashOffset = Esp32ResourceValidator.normalizeFlashOffset(flashOffset),
+                                                sha256 = sha256.trim(),
+                                                origin = ResourceOrigin.MANUAL,
+                                                updatedLabel = "Added manually",
+                                            ),
+                                        )
+                                    }
                                 }
                             },
                             containerColor = colors.coral,

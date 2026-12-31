@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package com.sparklet.app.ui.main
 
 import androidx.compose.foundation.BorderStroke
@@ -675,10 +676,21 @@ private fun FlashDeckPanel(
         Spacer(modifier = Modifier.height(4.dp))
         val sizePart = selectedResource.formattedSize().let { if (it.isNotEmpty()) " • $it" else "" }
         val srcLabel = if (selectedResource.sourceType == ResourceSourceType.LOCAL_BINARY) "LOCAL .BIN" else "HTTPS"
+        val licensePart = selectedResource.license.takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""
         Text(
-            text = "${selectedResource.version} • ${selectedResource.flashOffset}$sizePart • $srcLabel",
+            text = "${selectedResource.version}$sizePart • $srcLabel$licensePart",
             style = telemetry.hexCaption,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = if (selectedResource.isMultiPart) {
+                "MULTI-PART (${selectedResource.resolvedSegments().size}): ${selectedResource.offsetSummary()}"
+            } else {
+                "OFFSET: ${selectedResource.flashOffset}"
+            },
+            style = telemetry.hexCaption,
+            color = if (selectedResource.isMultiPart) colors.plum else colors.seafoam,
         )
 
         if (state.detectedChip != null && state.detectedChip != selectedResource.chip) {
@@ -949,7 +961,11 @@ private fun FirmwareCatalogCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = "${resource.version} • ${resource.flashOffset}",
+                    text = if (resource.isMultiPart) {
+                        "${resource.version} • ${resource.resolvedSegments().size} parts"
+                    } else {
+                        "${resource.version} • ${resource.flashOffset}"
+                    },
                     style = SparkletTheme.telemetry.hexCaption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -971,7 +987,16 @@ private fun FirmwareCatalogCard(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (resource.origin == ResourceOrigin.MANUAL) {
+        if (resource.isMultiPart) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "PARTS: ${resource.offsetSummary()}",
+                style = SparkletTheme.telemetry.hexCaption,
+                color = colors.plum,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else if (resource.origin == ResourceOrigin.MANUAL) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = resource.sourceLocation,
@@ -987,15 +1012,24 @@ private fun FirmwareCatalogCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 DustyTagPill(text = resource.chip.label, accentColor = accentColor)
+                if (resource.isMultiPart) {
+                    DustyTagPill(text = "${resource.resolvedSegments().size} Parts", accentColor = colors.plum)
+                }
                 DustyTagPill(text = resource.category, accentColor = colors.rose)
                 if (resource.origin == ResourceOrigin.MANUAL) {
                     DustyTagPill(text = "Manual", accentColor = colors.marigold)
-                } else if (resource.sha256.isNotBlank()) {
-                    DustyTagPill(text = "SHA-256", accentColor = colors.sage)
+                } else if (resource.license.isNotBlank()) {
+                    DustyTagPill(text = resource.license, accentColor = colors.sage)
                 }
             }
+            Spacer(modifier = Modifier.size(6.dp))
             Text(
                 text = resource.formattedSize().ifEmpty { resource.updatedLabel },
                 style = MaterialTheme.typography.labelSmall,

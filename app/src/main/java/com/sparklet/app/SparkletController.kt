@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package com.sparklet.app
 
 import android.content.Context
@@ -297,7 +298,7 @@ class SparkletController(context: Context) {
         stopSerialMonitor()
 
         val baudRate = _uiState.value.targetBaudRate
-        val flashOffset = resource.flashOffsetInt()
+        val segments = resource.resolvedSegments()
 
         flashJob = scope.launch(Dispatchers.IO) {
             _uiState.update {
@@ -306,36 +307,53 @@ class SparkletController(context: Context) {
                     flashProgress = FlashProgress(
                         stage = FlashStage.DOWNLOADING,
                         fraction = 0.02f,
-                        message = "Loading ${resource.name}...",
+                        message = "Loading ${resource.name} (${segments.size} part${if (segments.size == 1) "" else "s"})...",
+                        totalParts = segments.size,
                     ),
                 )
             }
             try {
-                appendLog("Preparing ${resource.name} (${resource.version}) -> ${resource.flashOffset}")
-                val bytes = catalogRepo.loadFirmwareBytes(resource) { read, total ->
-                    val dlFrac = if (total > 0L) (read.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0.5f
-                    _uiState.update {
-                        it.copy(
-                            flashProgress = FlashProgress(
-                                stage = FlashStage.DOWNLOADING,
-                                fraction = dlFrac * 0.12f,
-                                message = "Downloading binary (${read / 1024} KB)...",
-                                bytesWritten = read.toInt(),
-                                totalBytes = total.toInt().coerceAtLeast(read.toInt()),
-                            ),
-                        )
-                    }
-                }
                 appendLog(
-                    "Loaded ${bytes.size} bytes" +
-                        if (resource.sha256.isNotBlank()) " (SHA-256 verified ★)" else "",
+                    "Preparing ${resource.name} (${resource.version}) — " +
+                        "${segments.size} part(s): ${resource.offsetSummary()}",
                 )
+                val loadedImages = mutableListOf<com.sparklet.app.flasher.FlashSegmentImage>()
+                segments.forEachIndexed { idx, segment ->
+                    val partNum = idx + 1
+                    val bytes = catalogRepo.loadSegmentBytes(segment) { read, total ->
+                        val segFrac = if (total > 0L) (read.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0.5f
+                        val overallDl = ((idx + segFrac) / segments.size.toFloat()) * 0.14f
+                        _uiState.update {
+                            it.copy(
+                                flashProgress = FlashProgress(
+                                    stage = FlashStage.DOWNLOADING,
+                                    fraction = overallDl,
+                                    message = "Downloading $partNum/${segments.size}: ${segment.label} (${read / 1024} KB)...",
+                                    bytesWritten = read.toInt(),
+                                    totalBytes = total.toInt().coerceAtLeast(read.toInt()),
+                                    currentPartIndex = partNum,
+                                    totalParts = segments.size,
+                                ),
+                            )
+                        }
+                    }
+                    appendLog(
+                        "Loaded part $partNum/${segments.size} '${segment.label}' (${bytes.size} B @ ${segment.flashOffset})" +
+                            if (segment.sha256.isNotBlank()) " [SHA-256 verified ★]" else "",
+                    )
+                    loadedImages.add(
+                        com.sparklet.app.flasher.FlashSegmentImage(
+                            label = segment.label,
+                            flashOffset = segment.flashOffsetInt(),
+                            bytes = bytes,
+                        ),
+                    )
+                }
 
                 usbManager.openTransport(board, 115200).use { transport ->
                     val flasher = EspToolFlasher(transport, onLog = ::appendLog)
-                    val detected = flasher.flashFirmware(
-                        firmwareBytes = bytes,
-                        flashOffset = flashOffset,
+                    val detected = flasher.flashSegments(
+                        segments = loadedImages,
                         targetBaudRate = baudRate,
                         useCompression = true,
                         onProgress = { progress ->
@@ -343,7 +361,7 @@ class SparkletController(context: Context) {
                                 state.copy(
                                     detectedChip = progress.detectedChip ?: state.detectedChip,
                                     flashProgress = progress.copy(
-                                        fraction = (0.12f + progress.fraction * 0.88f).coerceIn(0f, 1f),
+                                        fraction = (0.14f + progress.fraction * 0.86f).coerceIn(0f, 1f),
                                     ),
                                 )
                             }

@@ -6,95 +6,225 @@
       "type": "github_release",
       "repo": "wled/WLED",
       "projectUrl": "https://kno.wled.ge/",
+      "license": "MIT",
       "category": "Lighting",
       "builds": [
         {
-          "id": "wled-esp32",
-          "name": "WLED Addressable LEDs (ESP32)",
+          "id": "wled-esp32-full-multipart",
+          "name": "WLED Complete Install (ESP32, 4-Part)",
           "chip": "ESP32",
           "assetRegex": "^WLED_[^/]+_ESP32\\.bin$",
           "flashOffset": "0x10000",
-          "summary": "Fast Wi-Fi & MQTT controller for WS2812B/SK6812 addressable LED strips with retro palettes."
+          "summary": "Full clean install for fresh ESP32 boards: bootloader + partitions + boot_app0 + latest WLED app.",
+          "extraParts": [
+            {
+              "label": "Bootloader",
+              "flashOffset": "0x1000",
+              "downloadUrl": "https://raw.githubusercontent.com/wled/WLED-WebInstaller/master/bin/boot/bootloaders/esp32/bootloader_esp32_8m.bin"
+            },
+            {
+              "label": "Partitions",
+              "flashOffset": "0x8000",
+              "downloadUrl": "https://raw.githubusercontent.com/wled/WLED-WebInstaller/master/bin/boot/partitions/partitions_esp32_8m.bin"
+            },
+            {
+              "label": "boot_app0",
+              "flashOffset": "0xE000",
+              "downloadUrl": "https://raw.githubusercontent.com/wled/WLED-WebInstaller/master/bin/boot/boot_app0.bin"
+            }
+          ]
         },
         {
-          "id": "wled-esp32-s3",
-          "name": "WLED Addressable LEDs (ESP32-S3 8MB)",
+          "id": "wled-esp32-s3-full-multipart",
+          "name": "WLED Complete Install (ESP32-S3 8MB, 4-Part)",
           "chip": "ESP32-S3",
           "assetRegex": "^WLED_[^/]+_ESP32-S3_8MB_qspi\\.bin$",
           "flashOffset": "0x10000",
-          "summary": "WLED build tailored for 8MB QSPI ESP32-S3 dev boards and matrix controllers."
+          "summary": "Full multi-part WLED install for 8MB QSPI ESP32-S3 boards with bootloader, partitions, and app.",
+          "extraParts": [
+            {
+              "label": "Bootloader",
+              "flashOffset": "0x0",
+              "downloadUrl": "https://raw.githubusercontent.com/wled/WLED-WebInstaller/master/bin/boot/bootloaders/esp32-s3/bootloader_s3.bin"
+            },
+            {
+              "label": "Partitions",
+              "flashOffset": "0x8000",
+              "downloadUrl": "https://raw.githubusercontent.com/wled/WLED-WebInstaller/master/bin/boot/partitions/partitions_s3_8m.bin"
+            },
+            {
+              "label": "boot_app0",
+              "flashOffset": "0xE000",
+              "downloadUrl": "https://raw.githubusercontent.com/wled/WLED-WebInstaller/master/bin/boot/boot_app0.bin"
+            }
+          ]
         },
         {
-          "id": "wled-esp32-c3",
-          "name": "WLED Addressable LEDs (ESP32-C3)",
+          "id": "wled-esp32-c3-full-multipart",
+          "name": "WLED Complete Install (ESP32-C3, 4-Part)",
           "chip": "ESP32-C3",
           "assetRegex": "^WLED_[^/]+_ESP32-C3\\.bin$",
           "flashOffset": "0x10000",
-          "summary": "Compact RISC-V ESP32-C3 build of WLED for mini light bars and desk lamps."
+          "summary": "Full multi-part WLED install for compact RISC-V ESP32-C3 boards (bootloader + partitions + app).",
+          "extraParts": [
+            {
+              "label": "Bootloader",
+              "flashOffset": "0x0",
+              "downloadUrl": "https://raw.githubusercontent.com/wled/WLED-WebInstaller/master/bin/boot/bootloaders/esp32-c3/bootloader_c3_8m.bin"
+            },
+            {
+              "label": "Partitions",
+              "flashOffset": "0x8000",
+              "downloadUrl": "https://raw.githubusercontent.com/wled/WLED-WebInstaller/master/bin/boot/partitions/partitions_c3_4m.bin"
+            },
+            {
+              "label": "boot_app0",
+              "flashOffset": "0xE000",
+              "downloadUrl": "https://raw.githubusercontent.com/wled/WLED-WebInstaller/master/bin/boot/boot_app0.bin"
+            }
+          ]
         },
         {
           "id": "wled-esp32-s2",
-          "name": "WLED Addressable LEDs (ESP32-S2)",
+          "name": "WLED App Update (ESP32-S2)",
           "chip": "ESP32-S2",
           "assetRegex": "^WLED_[^/]+_ESP32-S2\\.bin$",
           "flashOffset": "0x10000",
-          "summary": "WLED lighting controller compiled for ESP32-S2 boards with native USB."
+          "summary": "WLED lighting controller app binary for ESP32-S2 boards with native USB."
         }
       ]
     },
     {
-      "type": "github_release",
-      "repo": "pr3y/Bruce",
-      "projectUrl": "https://bruce.computer/",
-      "category": "Utility",
+      "type": "micropython_boards",
+      "projectUrl": "https://micropython.org/",
+      "license": "MIT",
+      "category": "REPL & Dev",
       "builds": [
         {
-          "id": "bruce-cyd-2432s028",
-          "name": "Bruce Firmware (CYD 2432S028)",
+          "id": "micropython-esp32",
+          "name": "MicroPython Generic (ESP32)",
+          "board": "ESP32_GENERIC",
           "chip": "ESP32",
-          "assetRegex": "^Bruce-CYD-2432S028\\.bin$",
-          "flashOffset": "0x0",
-          "summary": "Multi-tool ESP32 firmware with Wi-Fi, BLE, IR, RF, and touchscreen UI for Cheap Yellow Display."
+          "flashOffset": "0x1000",
+          "summary": "Official MicroPython runtime & interactive Python REPL for classic ESP32 DevKits."
         },
         {
-          "id": "bruce-launcher-cyd",
-          "name": "Bruce Launcher Edition (CYD 2432S028)",
-          "chip": "ESP32",
-          "assetRegex": "^Bruce-LAUNCHER_CYD-2432S028\\.bin$",
-          "flashOffset": "0x10000",
-          "summary": "App-only Bruce image built for M5Launcher / multi-boot SD card setups."
+          "id": "micropython-esp32-s3",
+          "name": "MicroPython Generic (ESP32-S3)",
+          "board": "ESP32_GENERIC_S3",
+          "chip": "ESP32-S3",
+          "flashOffset": "0x0",
+          "summary": "Official MicroPython runtime for ESP32-S3 boards with native USB-CDC REPL."
+        },
+        {
+          "id": "micropython-esp32-c3",
+          "name": "MicroPython Generic (ESP32-C3)",
+          "board": "ESP32_GENERIC_C3",
+          "chip": "ESP32-C3",
+          "flashOffset": "0x0",
+          "summary": "Official MicroPython build for RISC-V ESP32-C3 mini boards and sensors."
+        },
+        {
+          "id": "micropython-esp32-c6",
+          "name": "MicroPython Generic (ESP32-C6)",
+          "board": "ESP32_GENERIC_C6",
+          "chip": "ESP32-C6",
+          "flashOffset": "0x0",
+          "summary": "Official MicroPython build for Wi-Fi 6 / IEEE 802.15.4 ESP32-C6 boards."
         }
       ]
     },
     {
       "type": "github_release",
-      "repo": "justcallmekoko/ESP32Marauder",
-      "projectUrl": "https://github.com/justcallmekoko/ESP32Marauder",
+      "repo": "meshtastic/firmware",
+      "projectUrl": "https://meshtastic.org/",
+      "license": "GPL-3.0",
       "category": "Mesh Radio",
       "builds": [
         {
-          "id": "marauder-esp32-generic",
-          "name": "ESP32 Marauder (Standard DevKit)",
-          "chip": "ESP32",
-          "assetRegex": "^esp32_marauder_.*_old_hardware\\.bin$",
-          "flashOffset": "0x10000",
-          "summary": "Wi-Fi & Bluetooth analysis toolkit for standard ESP32 WROOM/DevKit boards."
+          "id": "meshtastic-heltec-v3",
+          "name": "Meshtastic — Heltec V3 (ESP32-S3)",
+          "chip": "ESP32-S3",
+          "assetRegex": "^firmware-esp32s3-.*\\.zip$",
+          "zipEntryRegex": "(^|/)firmware-heltec-v3-[^/]+\\.factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Official Meshtastic off-grid LoRa mesh factory image for Heltec WiFi LoRa 32 V3 (extracted from official release zip)."
         },
         {
-          "id": "marauder-cyd-2432s028",
-          "name": "ESP32 Marauder (CYD 2.8\" Touch)",
-          "chip": "ESP32",
-          "assetRegex": "^esp32_marauder_.*_cyd_2432S028\\.bin$",
-          "flashOffset": "0x10000",
-          "summary": "Touchscreen Marauder build targeting ESP32-2432S028 Cheap Yellow Display."
+          "id": "meshtastic-t-deck",
+          "name": "Meshtastic — LILYGO T-Deck (ESP32-S3)",
+          "chip": "ESP32-S3",
+          "assetRegex": "^firmware-esp32s3-.*\\.zip$",
+          "zipEntryRegex": "(^|/)firmware-t-deck-[^/]+\\.factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Official Meshtastic factory image for LILYGO T-Deck standalone LoRa communicator."
         },
         {
-          "id": "marauder-esp32-s2-flipper",
-          "name": "ESP32 Marauder (ESP32-S2 Wi-Fi Devboard)",
+          "id": "meshtastic-tbeam",
+          "name": "Meshtastic — LILYGO T-Beam (ESP32)",
+          "chip": "ESP32",
+          "assetRegex": "^firmware-esp32-.*\\.zip$",
+          "zipEntryRegex": "(^|/)firmware-tbeam-[^/]+\\.factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Official Meshtastic GPS + LoRa factory firmware for LILYGO T-Beam (classic ESP32)."
+        },
+        {
+          "id": "meshtastic-heltec-tracker",
+          "name": "Meshtastic — Heltec Wireless Tracker (ESP32-S3)",
+          "chip": "ESP32-S3",
+          "assetRegex": "^firmware-esp32s3-.*\\.zip$",
+          "zipEntryRegex": "(^|/)firmware-heltec-wireless-tracker-[^/]+\\.factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Official Meshtastic GNSS + LoRa factory firmware for Heltec Wireless Tracker."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "esphome/firmware",
+      "projectUrl": "https://esphome.io/",
+      "license": "MIT",
+      "category": "Home IoT",
+      "builds": [
+        {
+          "id": "esphome-web-esp32",
+          "name": "ESPHome Web Ready (ESP32)",
+          "chip": "ESP32",
+          "assetRegex": "^esphome-web-esp32\\.factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Official ESPHome ready-made factory image for instant Home Assistant Wi-Fi adoption."
+        },
+        {
+          "id": "esphome-web-esp32-s3",
+          "name": "ESPHome Web Ready (ESP32-S3)",
+          "chip": "ESP32-S3",
+          "assetRegex": "^esphome-web-esp32s3\\.factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Official ESPHome factory image for ESP32-S3 boards ready for Improv Wi-Fi & Home Assistant."
+        },
+        {
+          "id": "esphome-web-esp32-c3",
+          "name": "ESPHome Web Ready (ESP32-C3)",
+          "chip": "ESP32-C3",
+          "assetRegex": "^esphome-web-esp32c3\\.factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Official ESPHome factory image for compact RISC-V ESP32-C3 Home Assistant nodes."
+        },
+        {
+          "id": "esphome-web-esp32-c6",
+          "name": "ESPHome Web Ready (ESP32-C6)",
+          "chip": "ESP32-C6",
+          "assetRegex": "^esphome-web-esp32c6\\.factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Official ESPHome factory image targeting Wi-Fi 6 & Thread-capable ESP32-C6 hardware."
+        },
+        {
+          "id": "esphome-web-esp32-s2",
+          "name": "ESPHome Web Ready (ESP32-S2)",
           "chip": "ESP32-S2",
-          "assetRegex": "^esp32_marauder_.*_flipper\\.bin$",
-          "flashOffset": "0x10000",
-          "summary": "Native USB ESP32-S2 build designed for Wi-Fi devboards and serial companion use."
+          "assetRegex": "^esphome-web-esp32s2\\.factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Official ESPHome factory image for ESP32-S2 boards."
         }
       ]
     },
@@ -104,6 +234,7 @@
       "branch": "firmware",
       "directory": "firmware/release",
       "projectUrl": "https://tasmota.github.io/docs/",
+      "license": "GPL-3.0",
       "category": "Home IoT",
       "builds": [
         {
@@ -137,6 +268,64 @@
           "fileName": "tasmota32c6.factory.bin",
           "flashOffset": "0x0",
           "summary": "Merged Tasmota factory firmware for Wi-Fi 6 & Zigbee/Thread ESP32-C6 boards."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "pr3y/Bruce",
+      "projectUrl": "https://bruce.computer/",
+      "license": "AGPL-3.0",
+      "category": "Utility",
+      "builds": [
+        {
+          "id": "bruce-cyd-2432s028",
+          "name": "Bruce Firmware (CYD 2432S028)",
+          "chip": "ESP32",
+          "assetRegex": "^Bruce-CYD-2432S028\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Multi-tool ESP32 firmware with Wi-Fi, BLE, IR, RF, and touchscreen UI for Cheap Yellow Display."
+        },
+        {
+          "id": "bruce-launcher-cyd",
+          "name": "Bruce Launcher Edition (CYD 2432S028)",
+          "chip": "ESP32",
+          "assetRegex": "^Bruce-LAUNCHER_CYD-2432S028\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "App-only Bruce image built for M5Launcher / multi-boot SD card setups."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "justcallmekoko/ESP32Marauder",
+      "projectUrl": "https://github.com/justcallmekoko/ESP32Marauder",
+      "license": "MIT",
+      "category": "Mesh Radio",
+      "builds": [
+        {
+          "id": "marauder-esp32-generic",
+          "name": "ESP32 Marauder (Standard DevKit)",
+          "chip": "ESP32",
+          "assetRegex": "^esp32_marauder_.*_old_hardware\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "Wi-Fi & Bluetooth analysis toolkit for standard ESP32 WROOM/DevKit boards."
+        },
+        {
+          "id": "marauder-cyd-2432s028",
+          "name": "ESP32 Marauder (CYD 2.8\" Touch)",
+          "chip": "ESP32",
+          "assetRegex": "^esp32_marauder_.*_cyd_2432S028\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "Touchscreen Marauder build targeting ESP32-2432S028 Cheap Yellow Display."
+        },
+        {
+          "id": "marauder-esp32-s2-flipper",
+          "name": "ESP32 Marauder (ESP32-S2 Wi-Fi Devboard)",
+          "chip": "ESP32-S2",
+          "assetRegex": "^esp32_marauder_.*_flipper\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "Native USB ESP32-S2 build designed for Wi-Fi devboards and serial companion use."
         }
       ]
     }

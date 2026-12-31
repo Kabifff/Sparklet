@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """
-Auto-updates catalog/firmware-catalog.json from tracked open-source ESP32 repositories.
+Auto-updates catalog/firmware-catalog.json from tracked open-source ESP32 repositories
+(GitHub Releases, GitHub repo release directories, and official MicroPython feeds).
+
+Supports both single-image entries and multi-part flashing profiles (bootloader +
+partitions + boot_app0 + application).
 
 Runs automatically via GitHub Actions (.github/workflows/update-catalog.yml) every 6 hours,
 and can also be executed locally with `python3 scripts/update_catalog.py`.
@@ -23,20 +28,36 @@ SOURCES_PATH = ROOT / "catalog" / "sources.json"
 OUTPUT_PATH = ROOT / "catalog" / "firmware-catalog.json"
 
 
+def http_get_text(url: str, extra_headers: dict[str, str] | None = None) -> str:
+    headers = {"User-Agent": "Sparklet-Catalog-Updater/1.0"}
+    if extra_headers:
+        headers.update(extra_headers)
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return resp.read().decode("utf-8", errors="replace")
+
+
 def github_get_json(api_path: str) -> Any:
-    url = f"https://api.github.com/{api_path.lstrip('/')}"
+    clean_path = api_path.lstrip("/")
+    url = f"https://api.github.com/{clean_path}"
     headers = {
         "Accept": "application/vnd.github+json",
-        "User-Agent": "Sparklet-Catalog-Updater/1.0",
         "X-GitHub-Api-Version": "2022-11-28",
     }
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if token:
         headers["Authorization"] = f"Bearer {token}"
+    try:
+        return json.loads(http_get_text(url, extra_headers=headers))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 403 and not token:
+            import shutil
+            import subprocess
 
-    req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+            if shutil.which("gh"):
+                out = subprocess.check_output(["gh", "api", clean_path], text=True)
+                return json.loads(out)
+        raise
 
 
 def extract_sha256(asset: dict[str, Any]) -> str:
@@ -52,6 +73,7 @@ def process_github_release(source: dict[str, Any]) -> list[dict[str, Any]]:
     tag = release.get("tag_name") or release.get("name") or "latest"
     published_at = release.get("published_at") or datetime.now(timezone.utc).isoformat()
     assets = release.get("assets") or []
+    license_id = source.get("license", "")
 
     entries: list[dict[str, Any]] = []
     for build in source.get("builds", []):
@@ -61,24 +83,53 @@ def process_github_release(source: dict[str, Any]) -> list[dict[str, Any]]:
             print(f"[warn] No matching asset for {build['id']} in {repo}@{tag}", file=sys.stderr)
             continue
 
-        entries.append(
-            {
-                "id": build["id"],
-                "name": build["name"],
-                "version": tag,
-                "chip": build["chip"],
-                "category": source.get("category", "Utility"),
-                "summary": build["summary"],
-                "downloadUrl": matched["browser_download_url"],
-                "fileName": matched["name"],
-                "sizeBytes": int(matched.get("size") or 0),
-                "flashOffset": build.get("flashOffset", "0x10000"),
-                "sha256": extract_sha256(matched),
-                "projectUrl": source.get("projectUrl", f"https://github.com/{repo}"),
-                "sourceRepo": repo,
-                "publishedAt": published_at,
-            }
-        )
+        app_sha = extract_sha256(matched)
+        entry: dict[str, Any] = {
+            "id": build["id"],
+            "name": build["name"],
+            "version": tag,
+            "chip": build["chip"],
+            "category": source.get("category", "Utility"),
+            "summary": build["summary"],
+            "downloadUrl": matched["browser_download_url"],
+            "fileName": matched["name"],
+            "sizeBytes": int(matched.get("size") or 0),
+            "flashOffset": build.get("flashOffset", "0x10000"),
+            "sha256": app_sha,
+            "projectUrl": source.get("projectUrl", f"https://github.com/{repo}"),
+            "license": build.get("license", license_id),
+            "sourceRepo": repo,
+            "publishedAt": published_at,
+        }
+
+        if build.get("zipEntryRegex"):
+            entry["zipEntryRegex"] = build["zipEntryRegex"]
+
+        # Optional multi-part profile: prepend bootloader/partitions/boot_app0 before app binary
+        extra_parts = build.get("extraParts") or []
+        if extra_parts:
+            parts = []
+            for p in extra_parts:
+                parts.append(
+                    {
+                        "label": p["label"],
+                        "flashOffset": p["flashOffset"],
+                        "downloadUrl": p["downloadUrl"],
+                        "sha256": p.get("sha256", ""),
+                    }
+                )
+            parts.append(
+                {
+                    "label": "Application",
+                    "flashOffset": build.get("flashOffset", "0x10000"),
+                    "downloadUrl": matched["browser_download_url"],
+                    "sha256": app_sha,
+                    "sizeBytes": int(matched.get("size") or 0),
+                }
+            )
+            entry["parts"] = parts
+
+        entries.append(entry)
     return entries
 
 
@@ -86,8 +137,9 @@ def process_github_repo_files(source: dict[str, Any]) -> list[dict[str, Any]]:
     repo = source["repo"]
     branch = source.get("branch", "main")
     directory = source["directory"].strip("/")
+    license_id = source.get("license", "")
     files = github_get_json(f"repos/{repo}/contents/{directory}?ref={branch}")
-    commits = github_get_json(f"repos/{repo}/commits?path={directory}&per_page=1")
+    commits = github_get_json(f"repos/{repo}/commits?path={directory}&sha={branch}&per_page=1")
 
     latest_commit = commits[0] if isinstance(commits, list) and commits else {}
     commit_sha = (latest_commit.get("sha") or "latest")[:7]
@@ -124,8 +176,59 @@ def process_github_repo_files(source: dict[str, Any]) -> list[dict[str, Any]]:
                 "flashOffset": build.get("flashOffset", "0x0"),
                 "sha256": "",
                 "projectUrl": source.get("projectUrl", f"https://github.com/{repo}"),
+                "license": build.get("license", license_id),
                 "sourceRepo": repo,
                 "publishedAt": commit_date,
+            }
+        )
+    return entries
+
+
+def process_micropython_boards(source: dict[str, Any]) -> list[dict[str, Any]]:
+    license_id = source.get("license", "MIT")
+    entries: list[dict[str, Any]] = []
+
+    for build in source.get("builds", []):
+        board = build["board"]
+        page_url = f"https://micropython.org/download/{board}/"
+        html = http_get_text(page_url)
+        match = re.search(rf"(/resources/firmware/{re.escape(board)}-(\d{{8}})-(v[\d.]+)\.bin)", html)
+        if not match:
+            print(f"[warn] Could not locate latest MicroPython .bin on {page_url}", file=sys.stderr)
+            continue
+
+        rel_path, date_ymd, version = match.groups()
+        download_url = f"https://micropython.org{rel_path}"
+        published_iso = f"{date_ymd[0:4]}-{date_ymd[4:6]}-{date_ymd[6:8]}T00:00:00Z"
+
+        # Grab exact byte length via HEAD request if available
+        size_bytes = 0
+        try:
+            head_req = urllib.request.Request(
+                download_url, method="HEAD", headers={"User-Agent": "Sparklet-Catalog-Updater/1.0"}
+            )
+            with urllib.request.urlopen(head_req, timeout=15) as resp:
+                size_bytes = int(resp.headers.get("Content-Length") or 0)
+        except Exception:
+            pass
+
+        entries.append(
+            {
+                "id": build["id"],
+                "name": build["name"],
+                "version": version,
+                "chip": build["chip"],
+                "category": source.get("category", "REPL & Dev"),
+                "summary": build["summary"],
+                "downloadUrl": download_url,
+                "fileName": Path(rel_path).name,
+                "sizeBytes": size_bytes,
+                "flashOffset": build.get("flashOffset", "0x0"),
+                "sha256": "",
+                "projectUrl": page_url,
+                "license": build.get("license", license_id),
+                "sourceRepo": "micropython/micropython",
+                "publishedAt": published_iso,
             }
         )
     return entries
@@ -142,17 +245,19 @@ def main() -> int:
                 all_entries.extend(process_github_release(source))
             elif src_type == "github_repo_files":
                 all_entries.extend(process_github_repo_files(source))
+            elif src_type == "micropython_boards":
+                all_entries.extend(process_micropython_boards(source))
             else:
                 print(f"[warn] Unknown source type: {src_type}", file=sys.stderr)
         except urllib.error.URLError as exc:
-            print(f"[error] Failed fetching {source.get('repo')}: {exc}", file=sys.stderr)
+            print(f"[error] Failed fetching {source.get('repo', src_type)}: {exc}", file=sys.stderr)
 
     if not all_entries:
         print("[error] No firmware entries resolved; refusing to overwrite catalog.", file=sys.stderr)
         return 1
 
     catalog = {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "catalogName": sources_doc.get("catalogName", "Sparklet Live ESP32 Firmware Database"),
         "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "entryCount": len(all_entries),

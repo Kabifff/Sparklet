@@ -1,16 +1,20 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package com.sparklet.app.data
 
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-enum class Esp32ChipFamily(val label: String) {
-    ESP32("ESP32"),
-    ESP32_S2("ESP32-S2"),
-    ESP32_S3("ESP32-S3"),
-    ESP32_C3("ESP32-C3"),
-    ESP32_C6("ESP32-C6"),
-    ESP32_H2("ESP32-H2"),
+enum class Esp32ChipFamily(
+    val label: String,
+    val defaultBootloaderOffset: String,
+) {
+    ESP32("ESP32", "0x1000"),
+    ESP32_S2("ESP32-S2", "0x1000"),
+    ESP32_S3("ESP32-S3", "0x0"),
+    ESP32_C3("ESP32-C3", "0x0"),
+    ESP32_C6("ESP32-C6", "0x0"),
+    ESP32_H2("ESP32-H2", "0x0"),
     ;
 
     companion object {
@@ -41,6 +45,25 @@ enum class ResourceOrigin(val badgeLabel: String) {
     }
 }
 
+/**
+ * One flashable binary segment inside an ESP32 flashing profile
+ * (for example: bootloader @ 0x1000, partitions @ 0x8000, boot_app0 @ 0xE000, app @ 0x10000).
+ */
+data class FlashSegment(
+    val label: String,
+    val flashOffset: String,
+    val sourceType: ResourceSourceType,
+    val sourceLocation: String,
+    val sha256: String = "",
+    val sizeBytes: Long = 0L,
+    val zipEntryRegex: String = "",
+) {
+    fun flashOffsetInt(): Int {
+        val normalized = Esp32ResourceValidator.normalizeFlashOffset(flashOffset)
+        return normalized.removePrefix("0x").toLongOrNull(16)?.toInt() ?: 0x10000
+    }
+}
+
 data class Esp32Resource(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
@@ -54,20 +77,52 @@ data class Esp32Resource(
     val sha256: String = "",
     val sizeBytes: Long = 0L,
     val projectUrl: String = "",
+    val license: String = "",
+    val zipEntryRegex: String = "",
+    val segments: List<FlashSegment> = emptyList(),
     val origin: ResourceOrigin = ResourceOrigin.MANUAL,
     val updatedLabel: String = "Added manually",
 ) {
+    /**
+     * Returns all segments to flash in order. Single-file images are wrapped as a 1-segment list.
+     */
+    fun resolvedSegments(): List<FlashSegment> {
+        if (segments.isNotEmpty()) return segments
+        return listOf(
+            FlashSegment(
+                label = if (flashOffsetInt() == 0) "Factory Image" else "Application",
+                flashOffset = Esp32ResourceValidator.normalizeFlashOffset(flashOffset),
+                sourceType = sourceType,
+                sourceLocation = sourceLocation,
+                sha256 = sha256,
+                sizeBytes = sizeBytes,
+                zipEntryRegex = zipEntryRegex,
+            ),
+        )
+    }
+
+    val isMultiPart: Boolean
+        get() = segments.size > 1
+
+    fun offsetSummary(): String =
+        resolvedSegments().joinToString(" → ") { it.flashOffset }
+
     fun flashOffsetInt(): Int {
         val normalized = Esp32ResourceValidator.normalizeFlashOffset(flashOffset)
         return normalized.removePrefix("0x").toLongOrNull(16)?.toInt() ?: 0x10000
     }
 
     fun formattedSize(): String {
-        if (sizeBytes <= 0L) return ""
-        return if (sizeBytes >= 1024L * 1024L) {
-            "${"%.2f".format(sizeBytes / (1024f * 1024f))} MB"
+        val total = if (segments.isNotEmpty()) {
+            segments.sumOf { it.sizeBytes }.takeIf { it > 0L } ?: sizeBytes
         } else {
-            "${(sizeBytes / 1024L).coerceAtLeast(1L)} KB"
+            sizeBytes
+        }
+        if (total <= 0L) return ""
+        return if (total >= 1024L * 1024L) {
+            "${"%.2f".format(total / (1024f * 1024f))} MB"
+        } else {
+            "${(total / 1024L).coerceAtLeast(1L)} KB"
         }
     }
 }
@@ -119,6 +174,32 @@ object Esp32ResourceValidator {
         }
         return null
     }
+
+    fun validateMultiPart(
+        name: String,
+        segments: List<FlashSegment>,
+    ): String? {
+        if (name.trim().isEmpty()) return "Please enter a name for this multi-part profile."
+        if (segments.isEmpty()) return "Add at least one flash segment (e.g. bootloader or app)."
+        val seenOffsets = HashSet<String>()
+        segments.forEachIndexed { idx, seg ->
+            val partNum = idx + 1
+            if (seg.label.trim().isEmpty()) {
+                return "Part #$partNum needs a label (e.g. Bootloader, Partitions, Application)."
+            }
+            if (!isValidFlashOffset(seg.flashOffset)) {
+                return "Part #$partNum (${seg.label}) has an invalid hex offset '${seg.flashOffset}'."
+            }
+            val normalized = normalizeFlashOffset(seg.flashOffset)
+            if (!seenOffsets.add(normalized)) {
+                return "Duplicate flash offset $normalized across segments."
+            }
+            if (!isValidSourceLocation(seg.sourceType, seg.sourceLocation)) {
+                return "Part #$partNum (${seg.label}) needs a valid ${seg.sourceType.label}."
+            }
+        }
+        return null
+    }
 }
 
 data class ParsedCatalogDocument(
@@ -145,8 +226,27 @@ object Esp32ResourceCodec {
                     put("sha256", res.sha256)
                     put("sizeBytes", res.sizeBytes)
                     put("projectUrl", res.projectUrl)
+                    put("license", res.license)
+                    put("zipEntryRegex", res.zipEntryRegex)
                     put("origin", res.origin.name)
                     put("updatedLabel", res.updatedLabel)
+                    if (res.segments.isNotEmpty()) {
+                        val segArray = JSONArray()
+                        res.segments.forEach { seg ->
+                            segArray.put(
+                                JSONObject().apply {
+                                    put("label", seg.label)
+                                    put("flashOffset", seg.flashOffset)
+                                    put("sourceType", seg.sourceType.name)
+                                    put("sourceLocation", seg.sourceLocation)
+                                    put("sha256", seg.sha256)
+                                    put("sizeBytes", seg.sizeBytes)
+                                    put("zipEntryRegex", seg.zipEntryRegex)
+                                },
+                            )
+                        }
+                        put("segments", segArray)
+                    }
                 },
             )
         }
@@ -160,6 +260,7 @@ object Esp32ResourceCodec {
             buildList(array.length()) {
                 for (i in 0 until array.length()) {
                     val obj = array.getJSONObject(i)
+                    val segments = decodeSegmentsArray(obj.optJSONArray("segments"))
                     add(
                         Esp32Resource(
                             id = obj.optString("id", UUID.randomUUID().toString()),
@@ -174,6 +275,9 @@ object Esp32ResourceCodec {
                             sha256 = obj.optString("sha256", ""),
                             sizeBytes = obj.optLong("sizeBytes", 0L),
                             projectUrl = obj.optString("projectUrl", ""),
+                            license = obj.optString("license", ""),
+                            zipEntryRegex = obj.optString("zipEntryRegex", ""),
+                            segments = segments,
                             origin = ResourceOrigin.fromName(obj.optString("origin")),
                             updatedLabel = obj.optString("updatedLabel", "Added manually"),
                         ),
@@ -183,8 +287,33 @@ object Esp32ResourceCodec {
         }.getOrDefault(emptyList())
     }
 
+    private fun decodeSegmentsArray(segArray: JSONArray?): List<FlashSegment> {
+        if (segArray == null || segArray.length() == 0) return emptyList()
+        return buildList(segArray.length()) {
+            for (j in 0 until segArray.length()) {
+                val s = segArray.getJSONObject(j)
+                add(
+                    FlashSegment(
+                        label = s.optString("label", "Part ${j + 1}"),
+                        flashOffset = Esp32ResourceValidator.normalizeFlashOffset(
+                            s.optString("flashOffset", "0x10000"),
+                        ),
+                        sourceType = ResourceSourceType.fromName(
+                            s.optString("sourceType", ResourceSourceType.REMOTE_URL.name),
+                        ),
+                        sourceLocation = s.optString("sourceLocation", s.optString("downloadUrl", "")),
+                        sha256 = s.optString("sha256", ""),
+                        sizeBytes = s.optLong("sizeBytes", 0L),
+                        zipEntryRegex = s.optString("zipEntryRegex", ""),
+                    ),
+                )
+            }
+        }
+    }
+
     /**
      * Decodes the auto-updated `catalog/firmware-catalog.json` document hosted on GitHub.
+     * Supports both single-image entries (`downloadUrl`) and multi-part profiles (`parts[]`).
      */
     fun decodeRemoteCatalog(json: String): ParsedCatalogDocument {
         val root = JSONObject(json)
@@ -196,6 +325,13 @@ object Esp32ResourceCodec {
                 val obj = entriesArray.getJSONObject(i)
                 val published = obj.optString("publishedAt", "")
                 val shortDate = if (published.length >= 10) published.substring(0, 10) else "Live DB"
+                val parts = decodeSegmentsArray(obj.optJSONArray("parts"))
+                val primaryLocation = obj.optString("downloadUrl", "").ifBlank {
+                    parts.lastOrNull()?.sourceLocation.orEmpty()
+                }
+                val primaryOffset = obj.optString("flashOffset", "").ifBlank {
+                    parts.firstOrNull()?.flashOffset ?: "0x10000"
+                }
                 add(
                     Esp32Resource(
                         id = obj.optString("id", "catalog-$i"),
@@ -205,13 +341,14 @@ object Esp32ResourceCodec {
                         category = obj.optString("category", "Utility"),
                         summary = obj.optString("summary", ""),
                         sourceType = ResourceSourceType.REMOTE_URL,
-                        sourceLocation = obj.optString("downloadUrl", ""),
-                        flashOffset = Esp32ResourceValidator.normalizeFlashOffset(
-                            obj.optString("flashOffset", "0x10000"),
-                        ),
+                        sourceLocation = primaryLocation,
+                        flashOffset = Esp32ResourceValidator.normalizeFlashOffset(primaryOffset),
                         sha256 = obj.optString("sha256", ""),
                         sizeBytes = obj.optLong("sizeBytes", 0L),
                         projectUrl = obj.optString("projectUrl", ""),
+                        license = obj.optString("license", ""),
+                        zipEntryRegex = obj.optString("zipEntryRegex", ""),
+                        segments = parts,
                         origin = ResourceOrigin.LIVE_CATALOG,
                         updatedLabel = shortDate,
                     ),
@@ -231,15 +368,16 @@ object Esp32ResourceCodec {
  */
 val DefaultCatalogResources = listOf(
     Esp32Resource(
-        id = "wled-esp32",
-        name = "WLED Addressable LEDs (ESP32)",
-        version = "v16.1.0",
+        id = "esphome-web-esp32",
+        name = "ESPHome Web Ready (ESP32)",
+        version = "latest",
         chip = Esp32ChipFamily.ESP32,
-        category = "Lighting",
-        summary = "Fast Wi-Fi & MQTT controller for addressable LED strips with retro palettes.",
+        category = "Home IoT",
+        summary = "Official ESPHome factory image ready for Home Assistant adoption over Wi-Fi.",
         sourceType = ResourceSourceType.REMOTE_URL,
-        sourceLocation = "https://github.com/wled/WLED/releases/download/v16.1.0/WLED_16.1.0_ESP32.bin",
-        flashOffset = "0x10000",
+        sourceLocation = "https://github.com/esphome/firmware/releases/latest/download/esphome-web-esp32.factory.bin",
+        flashOffset = "0x0",
+        license = "MIT",
         origin = ResourceOrigin.LIVE_CATALOG,
         updatedLabel = "Starter DB",
     ),
@@ -253,6 +391,7 @@ val DefaultCatalogResources = listOf(
         sourceType = ResourceSourceType.REMOTE_URL,
         sourceLocation = "https://raw.githubusercontent.com/tasmota/install/firmware/firmware/release/tasmota32s3.factory.bin",
         flashOffset = "0x0",
+        license = "GPL-3.0",
         origin = ResourceOrigin.LIVE_CATALOG,
         updatedLabel = "Starter DB",
     ),
@@ -266,6 +405,7 @@ val DefaultCatalogResources = listOf(
         sourceType = ResourceSourceType.REMOTE_URL,
         sourceLocation = "https://raw.githubusercontent.com/tasmota/install/firmware/firmware/release/tasmota32c6.factory.bin",
         flashOffset = "0x0",
+        license = "GPL-3.0",
         origin = ResourceOrigin.LIVE_CATALOG,
         updatedLabel = "Starter DB",
     ),
@@ -276,6 +416,7 @@ val DefaultResourceCategories = listOf(
     "Mesh Radio",
     "Home IoT",
     "Lighting",
+    "REPL & Dev",
     "Audio",
     "Utility",
 )
