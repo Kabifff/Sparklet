@@ -8,11 +8,13 @@
       "projectUrl": "https://kno.wled.ge/",
       "license": "MIT",
       "category": "Lighting",
+      "editionTier": "core",
       "builds": [
         {
           "id": "wled-esp32-full-multipart",
           "name": "WLED Complete Install (ESP32, 4-Part)",
           "chip": "ESP32",
+          "boardModel": "Generic DevKit",
           "assetRegex": "^WLED_[^/]+_ESP32\\.bin$",
           "flashOffset": "0x10000",
           "summary": "Full clean install for fresh ESP32 boards: bootloader + partitions + boot_app0 + latest WLED app.",
@@ -38,6 +40,7 @@
           "id": "wled-esp32-s3-full-multipart",
           "name": "WLED Complete Install (ESP32-S3 8MB, 4-Part)",
           "chip": "ESP32-S3",
+          "boardModel": "Generic DevKit",
           "assetRegex": "^WLED_[^/]+_ESP32-S3_8MB_qspi\\.bin$",
           "flashOffset": "0x10000",
           "summary": "Full multi-part WLED install for 8MB QSPI ESP32-S3 boards with bootloader, partitions, and app.",
@@ -63,6 +66,7 @@
           "id": "wled-esp32-c3-full-multipart",
           "name": "WLED Complete Install (ESP32-C3, 4-Part)",
           "chip": "ESP32-C3",
+          "boardModel": "Generic DevKit",
           "assetRegex": "^WLED_[^/]+_ESP32-C3\\.bin$",
           "flashOffset": "0x10000",
           "summary": "Full multi-part WLED install for compact RISC-V ESP32-C3 boards (bootloader + partitions + app).",
@@ -88,6 +92,7 @@
           "id": "wled-esp32-s2",
           "name": "WLED App Update (ESP32-S2)",
           "chip": "ESP32-S2",
+          "boardModel": "Generic DevKit",
           "assetRegex": "^WLED_[^/]+_ESP32-S2\\.bin$",
           "flashOffset": "0x10000",
           "summary": "WLED lighting controller app binary for ESP32-S2 boards with native USB."
@@ -99,12 +104,14 @@
       "projectUrl": "https://micropython.org/",
       "license": "MIT",
       "category": "REPL & Dev",
+      "editionTier": "core",
       "builds": [
         {
           "id": "micropython-esp32",
           "name": "MicroPython Generic (ESP32)",
           "board": "ESP32_GENERIC",
           "chip": "ESP32",
+          "boardModel": "Generic DevKit",
           "flashOffset": "0x1000",
           "summary": "Official MicroPython runtime & interactive Python REPL for classic ESP32 DevKits."
         },
@@ -113,6 +120,7 @@
           "name": "MicroPython Generic (ESP32-S3)",
           "board": "ESP32_GENERIC_S3",
           "chip": "ESP32-S3",
+          "boardModel": "Generic DevKit",
           "flashOffset": "0x0",
           "summary": "Official MicroPython runtime for ESP32-S3 boards with native USB-CDC REPL."
         },
@@ -121,6 +129,7 @@
           "name": "MicroPython Generic (ESP32-C3)",
           "board": "ESP32_GENERIC_C3",
           "chip": "ESP32-C3",
+          "boardModel": "Generic DevKit",
           "flashOffset": "0x0",
           "summary": "Official MicroPython build for RISC-V ESP32-C3 mini boards and sensors."
         },
@@ -129,6 +138,7 @@
           "name": "MicroPython Generic (ESP32-C6)",
           "board": "ESP32_GENERIC_C6",
           "chip": "ESP32-C6",
+          "boardModel": "Generic DevKit",
           "flashOffset": "0x0",
           "summary": "Official MicroPython build for Wi-Fi 6 / IEEE 802.15.4 ESP32-C6 boards."
         }
@@ -140,11 +150,13 @@
       "projectUrl": "https://meshtastic.org/",
       "license": "GPL-3.0",
       "category": "Mesh Radio",
+      "editionTier": "core",
       "builds": [
         {
           "id": "meshtastic-heltec-v3",
           "name": "Meshtastic — Heltec V3 (ESP32-S3)",
           "chip": "ESP32-S3",
+          "boardModel": "Heltec V3",
           "assetRegex": "^firmware-esp32s3-.*\\.zip$",
           "zipEntryRegex": "(^|/)firmware-heltec-v3-[^/]+\\.factory\\.bin$",
           "flashOffset": "0x0",
@@ -154,6 +166,7 @@
           "id": "meshtastic-t-deck",
           "name": "Meshtastic — LILYGO T-Deck (ESP32-S3)",
           "chip": "ESP32-S3",
+          "boardModel": "LILYGO T-Deck",
           "assetRegex": "^firmware-esp32s3-.*\\.zip$",
           "zipEntryRegex": "(^|/)firmware-t-deck-[^/]+\\.factory\\.bin$",
           "flashOffset": "0x0",
@@ -163,6 +176,7 @@
           "id": "meshtastic-tbeam",
           "name": "Meshtastic — LILYGO T-Beam (ESP32)",
           "chip": "ESP32",
+          "boardModel": "LILYGO T-Beam",
           "assetRegex": "^firmware-esp32-.*\\.zip$",
           "zipEntryRegex": "(^|/)firmware-tbeam-[^/]+\\.factory\\.bin$",
           "flashOffset": "0x0",
@@ -172,6 +186,7 @@
           "id": "meshtastic-heltec-tracker",
           "name": "Meshtastic — Heltec Wireless Tracker (ESP32-S3)",
           "chip": "ESP32-S3",
+          "boardModel": "Heltec V3",
           "assetRegex": "^firmware-esp32s3-.*\\.zip$",
           "zipEntryRegex": "(^|/)firmware-heltec-wireless-tracker-[^/]+\\.factory\\.bin$",
           "flashOffset": "0x0",
@@ -185,11 +200,13 @@
       "projectUrl": "https://esphome.io/",
       "license": "MIT",
       "category": "Home IoT",
+      "editionTier": "core",
       "builds": [
         {
           "id": "esphome-web-esp32",
           "name": "ESPHome Web Ready (ESP32)",
           "chip": "ESP32",
+          "boardModel": "Generic DevKit",
           "assetRegex": "^esphome-web-esp32\\.factory\\.bin$",
           "flashOffset": "0x0",
           "summary": "Official ESPHome ready-made factory image for instant Home Assistant Wi-Fi adoption."
@@ -198,6 +215,7 @@
           "id": "esphome-web-esp32-s3",
           "name": "ESPHome Web Ready (ESP32-S3)",
           "chip": "ESP32-S3",
+          "boardModel": "Generic DevKit",
           "assetRegex": "^esphome-web-esp32s3\\.factory\\.bin$",
           "flashOffset": "0x0",
           "summary": "Official ESPHome factory image for ESP32-S3 boards ready for Improv Wi-Fi & Home Assistant."
@@ -206,6 +224,7 @@
           "id": "esphome-web-esp32-c3",
           "name": "ESPHome Web Ready (ESP32-C3)",
           "chip": "ESP32-C3",
+          "boardModel": "Generic DevKit",
           "assetRegex": "^esphome-web-esp32c3\\.factory\\.bin$",
           "flashOffset": "0x0",
           "summary": "Official ESPHome factory image for compact RISC-V ESP32-C3 Home Assistant nodes."
@@ -214,6 +233,7 @@
           "id": "esphome-web-esp32-c6",
           "name": "ESPHome Web Ready (ESP32-C6)",
           "chip": "ESP32-C6",
+          "boardModel": "Generic DevKit",
           "assetRegex": "^esphome-web-esp32c6\\.factory\\.bin$",
           "flashOffset": "0x0",
           "summary": "Official ESPHome factory image targeting Wi-Fi 6 & Thread-capable ESP32-C6 hardware."
@@ -222,6 +242,7 @@
           "id": "esphome-web-esp32-s2",
           "name": "ESPHome Web Ready (ESP32-S2)",
           "chip": "ESP32-S2",
+          "boardModel": "Generic DevKit",
           "assetRegex": "^esphome-web-esp32s2\\.factory\\.bin$",
           "flashOffset": "0x0",
           "summary": "Official ESPHome factory image for ESP32-S2 boards."
@@ -236,11 +257,13 @@
       "projectUrl": "https://tasmota.github.io/docs/",
       "license": "GPL-3.0",
       "category": "Home IoT",
+      "editionTier": "core",
       "builds": [
         {
           "id": "tasmota-esp32-factory",
           "name": "Tasmota32 Factory (ESP32)",
           "chip": "ESP32",
+          "boardModel": "Generic DevKit",
           "fileName": "tasmota32.factory.bin",
           "flashOffset": "0x0",
           "summary": "Merged factory image of Tasmota smart-home firmware with local web UI, MQTT, and Matter."
@@ -249,6 +272,7 @@
           "id": "tasmota-esp32-s3-factory",
           "name": "Tasmota32 Factory (ESP32-S3)",
           "chip": "ESP32-S3",
+          "boardModel": "Generic DevKit",
           "fileName": "tasmota32s3.factory.bin",
           "flashOffset": "0x0",
           "summary": "Merged Tasmota factory build for ESP32-S3 smart-home nodes and displays."
@@ -257,6 +281,7 @@
           "id": "tasmota-esp32-c3-factory",
           "name": "Tasmota32 Factory (ESP32-C3)",
           "chip": "ESP32-C3",
+          "boardModel": "Generic DevKit",
           "fileName": "tasmota32c3.factory.bin",
           "flashOffset": "0x0",
           "summary": "Merged Tasmota factory firmware for compact ESP32-C3 plugs and sensors."
@@ -265,6 +290,7 @@
           "id": "tasmota-esp32-c6-factory",
           "name": "Tasmota32 Factory (ESP32-C6)",
           "chip": "ESP32-C6",
+          "boardModel": "Generic DevKit",
           "fileName": "tasmota32c6.factory.bin",
           "flashOffset": "0x0",
           "summary": "Merged Tasmota factory firmware for Wi-Fi 6 & Zigbee/Thread ESP32-C6 boards."
@@ -273,23 +299,180 @@
     },
     {
       "type": "github_release",
+      "repo": "bmorcelli/Launcher",
+      "projectUrl": "https://bmorcelli.github.io/Launcher/",
+      "license": "MIT",
+      "category": "Bootloader",
+      "editionTier": "core",
+      "builds": [
+        {
+          "id": "m5launcher-cyd-2432s028",
+          "name": "M5Launcher SD Bootloader (CYD 2.8\")",
+          "chip": "ESP32",
+          "boardModel": "CYD 2.8\"",
+          "assetRegex": "^Launcher-CYD-2432S028\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Multi-boot SD card firmware launcher for Cheap Yellow Display (ESP32-2432S028) — swap firmwares without a PC."
+        },
+        {
+          "id": "m5launcher-cardputer",
+          "name": "M5Launcher SD Bootloader (M5Cardputer)",
+          "chip": "ESP32-S3",
+          "boardModel": "M5Cardputer",
+          "assetRegex": "^Launcher-m5stack-cardputer\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Multi-boot SD card & OTA launcher for M5Stack Cardputer (ESP32-S3)."
+        },
+        {
+          "id": "m5launcher-cplus2",
+          "name": "M5Launcher SD Bootloader (M5StickC Plus 2)",
+          "chip": "ESP32",
+          "boardModel": "M5StickC Plus 2",
+          "assetRegex": "^Launcher-m5stack-cplus2\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Multi-boot firmware launcher for M5Stack M5StickC Plus 2."
+        },
+        {
+          "id": "m5launcher-t-deck",
+          "name": "M5Launcher SD Bootloader (LILYGO T-Deck)",
+          "chip": "ESP32-S3",
+          "boardModel": "LILYGO T-Deck",
+          "assetRegex": "^Launcher-lilygo-t-deck\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "SD card multi-boot launcher for LILYGO T-Deck handhelds."
+        },
+        {
+          "id": "m5launcher-t-embed",
+          "name": "M5Launcher SD Bootloader (LILYGO T-Embed)",
+          "chip": "ESP32-S3",
+          "boardModel": "LILYGO T-Embed",
+          "assetRegex": "^Launcher-lilygo-t-embed-all\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "SD card multi-boot launcher for LILYGO T-Embed & T-Embed CC1101."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "HASwitchPlate/openHASP",
+      "projectUrl": "https://openhasp.haswitchplate.com/",
+      "license": "MIT",
+      "category": "Home IoT",
+      "editionTier": "core",
+      "builds": [
+        {
+          "id": "openhasp-m5stack-core2",
+          "name": "openHASP Touch Panel (M5Stack Core2)",
+          "chip": "ESP32",
+          "boardModel": "M5Stack Core2",
+          "assetRegex": "^m5stack\\.zip$",
+          "zipEntryRegex": "m5stack-core2_full_.*\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Open-source LVGL touchscreen Home Assistant control panel for M5Stack Core2."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "crosspoint-reader/crosspoint-reader",
+      "projectUrl": "https://github.com/crosspoint-reader/crosspoint-reader",
+      "license": "MIT",
+      "category": "Utility",
+      "editionTier": "core",
+      "builds": [
+        {
+          "id": "crosspoint-x3-x4",
+          "name": "CrossPoint E-Paper Reader (Xteink X3/X4)",
+          "chip": "ESP32-C3",
+          "boardModel": "Xteink X3/X4",
+          "assetRegex": "^crosspoint-.*-x3-x4\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "Open-source EPUB e-paper reader firmware for ESP32-C3 Xteink X3/X4 handheld readers."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "GhostESP-Revival/GhostESP",
+      "projectUrl": "https://ghostesp.net/",
+      "license": "GPL-3.0",
+      "category": "Wireless Lab",
+      "editionTier": "full",
+      "builds": [
+        {
+          "id": "ghostesp-esp32-generic",
+          "name": "GhostESP: Revival (ESP32 Generic)",
+          "chip": "ESP32",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^esp32-generic\\.zip$",
+          "zipEntryRegex": "(^|/)merged\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Open-source GPL-3.0 ESP-IDF wireless testing platform (merged factory image) for ESP32 DevKits."
+        },
+        {
+          "id": "ghostesp-esp32-s3-generic",
+          "name": "GhostESP: Revival (ESP32-S3 Generic)",
+          "chip": "ESP32-S3",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^esp32s3-generic\\.zip$",
+          "zipEntryRegex": "(^|/)merged\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Open-source GPL-3.0 GhostESP merged factory build for ESP32-S3 boards."
+        },
+        {
+          "id": "ghostesp-esp32-c5-generic",
+          "name": "GhostESP: Revival (ESP32-C5 Dual-Band)",
+          "chip": "ESP32-C5",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^esp32c5-generic.*\\.zip$",
+          "zipEntryRegex": "(^|/)merged\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Open-source GhostESP merged factory build targeting dual-band 2.4/5 GHz ESP32-C5 boards."
+        },
+        {
+          "id": "ghostesp-cyd-2432s028",
+          "name": "GhostESP: Revival (CYD 2.8\" Touch)",
+          "chip": "ESP32",
+          "boardModel": "CYD 2.8\"",
+          "assetRegex": "^CYD2432S028R\\.zip$",
+          "zipEntryRegex": "(^|/)merged\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Touchscreen GhostESP merged factory build for Cheap Yellow Display (ESP32-2432S028R)."
+        },
+        {
+          "id": "ghostesp-cardputer",
+          "name": "GhostESP: Revival (M5Cardputer)",
+          "chip": "ESP32-S3",
+          "boardModel": "M5Cardputer",
+          "assetRegex": "^ESP32-S3-Cardputer\\.zip$",
+          "zipEntryRegex": "(^|/)merged\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Keyboard-driven GhostESP merged factory build for M5Stack Cardputer."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
       "repo": "pr3y/Bruce",
       "projectUrl": "https://bruce.computer/",
       "license": "AGPL-3.0",
-      "category": "Utility",
+      "category": "Wireless Lab",
+      "editionTier": "full",
       "builds": [
         {
           "id": "bruce-cyd-2432s028",
-          "name": "Bruce Firmware (CYD 2432S028)",
+          "name": "Bruce Firmware (CYD 2.8\" 2432S028)",
           "chip": "ESP32",
+          "boardModel": "CYD 2.8\"",
           "assetRegex": "^Bruce-CYD-2432S028\\.bin$",
           "flashOffset": "0x0",
           "summary": "Multi-tool ESP32 firmware with Wi-Fi, BLE, IR, RF, and touchscreen UI for Cheap Yellow Display."
         },
         {
           "id": "bruce-launcher-cyd",
-          "name": "Bruce Launcher Edition (CYD 2432S028)",
+          "name": "Bruce Launcher Edition (CYD 2.8\")",
           "chip": "ESP32",
+          "boardModel": "CYD 2.8\"",
           "assetRegex": "^Bruce-LAUNCHER_CYD-2432S028\\.bin$",
           "flashOffset": "0x10000",
           "summary": "App-only Bruce image built for M5Launcher / multi-boot SD card setups."
@@ -301,12 +484,14 @@
       "repo": "justcallmekoko/ESP32Marauder",
       "projectUrl": "https://github.com/justcallmekoko/ESP32Marauder",
       "license": "MIT",
-      "category": "Mesh Radio",
+      "category": "Wireless Lab",
+      "editionTier": "full",
       "builds": [
         {
           "id": "marauder-esp32-generic",
           "name": "ESP32 Marauder (Standard DevKit)",
           "chip": "ESP32",
+          "boardModel": "Generic DevKit",
           "assetRegex": "^esp32_marauder_.*_old_hardware\\.bin$",
           "flashOffset": "0x10000",
           "summary": "Wi-Fi & Bluetooth analysis toolkit for standard ESP32 WROOM/DevKit boards."
@@ -315,17 +500,38 @@
           "id": "marauder-cyd-2432s028",
           "name": "ESP32 Marauder (CYD 2.8\" Touch)",
           "chip": "ESP32",
+          "boardModel": "CYD 2.8\"",
           "assetRegex": "^esp32_marauder_.*_cyd_2432S028\\.bin$",
           "flashOffset": "0x10000",
           "summary": "Touchscreen Marauder build targeting ESP32-2432S028 Cheap Yellow Display."
         },
         {
           "id": "marauder-esp32-s2-flipper",
-          "name": "ESP32 Marauder (ESP32-S2 Wi-Fi Devboard)",
+          "name": "ESP32 Marauder (Flipper Wi-Fi Devboard S2)",
           "chip": "ESP32-S2",
+          "boardModel": "Flipper Wi-Fi Devboard",
           "assetRegex": "^esp32_marauder_.*_flipper\\.bin$",
           "flashOffset": "0x10000",
-          "summary": "Native USB ESP32-S2 build designed for Wi-Fi devboards and serial companion use."
+          "summary": "Native USB ESP32-S2 build designed for Flipper Zero Wi-Fi devboards and serial companion use."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "dagnazty/Radio-Ink",
+      "projectUrl": "https://github.com/dagnazty/Radio-Ink",
+      "license": "MIT",
+      "category": "Wireless Lab",
+      "editionTier": "full",
+      "builds": [
+        {
+          "id": "radio-ink-x3-x4",
+          "name": "Radio Ink Full Image (Xteink X3/X4)",
+          "chip": "ESP32-C3",
+          "boardModel": "Xteink X3/X4",
+          "assetRegex": "^RadioInk-.*-full\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Open-source e-paper reader + authorized Wi-Fi/BLE audit toolkit for Xteink X3/X4 (ESP32-C3)."
         }
       ]
     }

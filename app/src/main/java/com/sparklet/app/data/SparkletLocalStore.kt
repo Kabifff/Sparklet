@@ -86,6 +86,18 @@ class SparkletLocalStore(context: Context) {
         prefs.edit().putBoolean(KEY_HAPTICS_ENABLED, enabled).apply()
     }
 
+    fun loadWebhookUrl(): String = prefs.getString(KEY_WEBHOOK_URL, "") ?: ""
+
+    fun saveWebhookUrl(url: String) {
+        prefs.edit().putString(KEY_WEBHOOK_URL, url.trim()).apply()
+    }
+
+    fun isWebhookEnabled(): Boolean = prefs.getBoolean(KEY_WEBHOOK_ENABLED, false)
+
+    fun setWebhookEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_WEBHOOK_ENABLED, enabled).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "sparklet_preferences"
         private const val KEY_MANUAL_RESOURCES = "manual_esp32_resources_v1"
@@ -97,5 +109,7 @@ class SparkletLocalStore(context: Context) {
         private const val KEY_FONT_PRESET = "selected_font_preset_v1"
         private const val KEY_SOUND_ENABLED = "retro_sound_enabled_v1"
         private const val KEY_HAPTICS_ENABLED = "retro_haptics_enabled_v1"
+        private const val KEY_WEBHOOK_URL = "full_webhook_url_v1"
+        private const val KEY_WEBHOOK_ENABLED = "full_webhook_enabled_v1"
     }
 }

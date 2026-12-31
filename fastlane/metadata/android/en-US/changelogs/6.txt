@@ -1,0 +1,8 @@
+v0.6.0 — Full & F-Droid Editions, Board Flash Settings, Batch Mode, SD Export & Lab Tools:
+• Two GPL-3.0-or-later editions installable side-by-side: Sparklet (F-Droid FOSS Edition) and Sparklet Full (extended wireless lab catalog + optional Webhook Alerts)
+• Board Flash Settings: override SPI Flash Mode (QIO/DIO/QOUT/DOUT), Frequency (80/40/26/20 MHz), Flash Size (1–32 MB), Baud Rate (9600–921600), Full Flash Erase, and Auto-Reset Delay (ms) with automatic 0xE9 header & SHA-256 patching + Force Reset button
+• Batch Flashing Mode: assembly-line board counter (completed/target · failed), optional auto-flash on USB-C attach, and CSV eFuse MAC manifest export
+• Save for SD (.bin): stitch single or multi-part profiles into one 0xFF-padded merged .bin for M5Launcher, CYD, and SD card updaters
+• USB/Driver Diagnostics & Redacted Support Bundle: inspect raw USB VID/PID/interfaces, diagnose charge-only cables, and export support bundles with optional MAC/IP/secret redaction
+• Expanded Board-Targeted Catalog (39+ builds): added Board Model filters (CYD 2.8", M5Cardputer, M5StickC Plus 2, M5Stack Core2, Heltec V3, LILYGO T-Deck/T-Embed, Flipper Wi-Fi Devboard, Xteink X3/X4) plus M5Launcher, openHASP, CrossPoint Reader (and GhostESP / Radio Ink in Full Edition)
+• Telemetry/Wardrive KML & GeoJSON Exporter + SPIFFS/LittleFS/NVS Partition Inspector

@@ -53,11 +53,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sparklet.app.SparkletUiState
+import com.sparklet.app.data.DefaultBoardModels
 import com.sparklet.app.data.Esp32ChipFamily
 import com.sparklet.app.data.Esp32Resource
 import com.sparklet.app.data.FlashHistoryEntry
 import com.sparklet.app.data.ResourceOrigin
 import com.sparklet.app.data.ResourceSourceType
+import com.sparklet.app.flasher.BoardFlashSettings
 import com.sparklet.app.flasher.EspChipInfo
 import com.sparklet.app.flasher.EspPartitionEntry
 import com.sparklet.app.flasher.FlashStage
@@ -65,8 +67,11 @@ import com.sparklet.app.ota.OtaProtocolType
 import com.sparklet.app.ui.components.AddEsp32ResourceDialog
 import com.sparklet.app.ui.components.AtomicSectionHeader
 import com.sparklet.app.ui.components.AtomicStarburst
+import com.sparklet.app.ui.components.BatchFlashDialog
 import com.sparklet.app.ui.components.BinaryInfoDialog
+import com.sparklet.app.ui.components.BoardFlashSettingsDialog
 import com.sparklet.app.ui.components.DustyTagPill
+import com.sparklet.app.ui.components.FilesystemExtractorDialog
 import com.sparklet.app.ui.components.FlashBackupDialog
 import com.sparklet.app.ui.components.ImportManifestDialog
 import com.sparklet.app.ui.components.ImprovWifiDialog
@@ -77,6 +82,9 @@ import com.sparklet.app.ui.components.RetroPanelCard
 import com.sparklet.app.ui.components.RetroPushButton
 import com.sparklet.app.ui.components.SparkletRocketEmblem
 import com.sparklet.app.ui.components.StatusJewelLamp
+import com.sparklet.app.ui.components.TelemetryMapDialog
+import com.sparklet.app.ui.components.UsbSupportDiagnosticsDialog
+import com.sparklet.app.ui.components.WebhookSettingsDialog
 import com.sparklet.app.ui.components.WifiOtaDialog
 import com.sparklet.app.ui.theme.SparkletFontPreset
 import com.sparklet.app.ui.theme.SparkletTheme
@@ -97,7 +105,7 @@ private enum class SerialViewMode(val label: String) {
     SPLIT("Split"),
 }
 
-private val SupportedFlashBaudRates = listOf(115200, 460800, 921600)
+private val SupportedFlashBaudRates = listOf(115200, 230400, 460800, 921600)
 private val SupportedMonitorBaudRates = listOf(9600, 74880, 115200, 460800)
 
 private data class SerialMacro(
@@ -134,6 +142,23 @@ fun SparkletMainScreen(
     onSelectBoard: (Int) -> Unit,
     onRequestUsbPermission: (ConnectedUsbBoard) -> Unit,
     onSelectBaudRate: (Int) -> Unit,
+    onUpdateBoardFlashSettings: (BoardFlashSettings) -> Unit,
+    onUpdateBatchConfig: (enabled: Boolean, targetQuantity: Int, autoFlashOnAttach: Boolean) -> Unit,
+    onResetBatchSession: () -> Unit,
+    onExportBatchCsvToUri: (Uri) -> Unit,
+    onExportSelectedForSdToUri: (Uri) -> Unit,
+    onRefreshUsbDiagnostics: () -> Unit,
+    onBuildSupportBundle: (redactSensitiveIds: Boolean, includeFullLogs: Boolean) -> String,
+    onExportSupportBundleToUri: (Uri, redactSensitiveIds: Boolean, includeFullLogs: Boolean) -> Unit,
+    onAnalyzeSerialTelemetry: () -> Unit,
+    onImportTelemetryLogFromUri: (Uri) -> Unit,
+    onExportTelemetryKmlToUri: (Uri) -> Unit,
+    onExportTelemetryGeoJsonToUri: (Uri) -> Unit,
+    onInspectFilesystemFromUri: (Uri) -> Unit,
+    onInspectLivePartitionFs: (EspPartitionEntry) -> Unit,
+    onDismissFilesystemReport: () -> Unit,
+    onSaveWebhookSettings: (url: String, enabled: Boolean) -> Unit,
+    onSendTestWebhook: () -> Unit,
     onSelectMonitorBaudRate: (Int) -> Unit,
     onSetEraseNvsBeforeFlash: (Boolean) -> Unit,
     onSetVerifyMd5AfterFlash: (Boolean) -> Unit,
@@ -179,10 +204,19 @@ fun SparkletMainScreen(
     var showImportManifestDialog by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
     var showWifiOtaDialog by remember { mutableStateOf(false) }
+    var showBoardSettingsDialog by remember { mutableStateOf(false) }
+    var showBatchDialog by remember { mutableStateOf(false) }
+    var showSupportDiagnosticsDialog by remember { mutableStateOf(false) }
+    var showTelemetryDialog by remember { mutableStateOf(false) }
+    var showFsExtractorDialog by remember { mutableStateOf(false) }
+    var showWebhookDialog by remember { mutableStateOf(false) }
+    var pendingBundleRedact by remember { mutableStateOf(true) }
+    var pendingBundleFullLogs by remember { mutableStateOf(true) }
     var shareTargetResource by remember { mutableStateOf<Esp32Resource?>(null) }
     var pendingBackupSpec by remember { mutableStateOf(PendingBackupSpec(0, 256 * 1024, "Flash Dump")) }
     var searchQuery by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf("ALL") }
+    var activeBoardModel by remember { mutableStateOf("All Boards") }
 
     val backupDocumentCreator = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
@@ -190,6 +224,48 @@ fun SparkletMainScreen(
         if (uri != null) {
             onBackupFlashToUri(uri, pendingBackupSpec.startOffset, pendingBackupSpec.sizeBytes, pendingBackupSpec.label)
         }
+    }
+
+    val sdExportCreator = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri: Uri? ->
+        if (uri != null) onExportSelectedForSdToUri(uri)
+    }
+
+    val batchCsvCreator = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri: Uri? ->
+        if (uri != null) onExportBatchCsvToUri(uri)
+    }
+
+    val supportBundleCreator = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri: Uri? ->
+        if (uri != null) onExportSupportBundleToUri(uri, pendingBundleRedact, pendingBundleFullLogs)
+    }
+
+    val telemetryCsvPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) onImportTelemetryLogFromUri(uri)
+    }
+
+    val kmlExportCreator = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/vnd.google-earth.kml+xml"),
+    ) { uri: Uri? ->
+        if (uri != null) onExportTelemetryKmlToUri(uri)
+    }
+
+    val geoJsonExportCreator = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/geo+json"),
+    ) { uri: Uri? ->
+        if (uri != null) onExportTelemetryGeoJsonToUri(uri)
+    }
+
+    val fsDumpPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) onInspectFilesystemFromUri(uri)
     }
 
     val logExportCreator = rememberLauncherForActivityResult(
@@ -278,6 +354,82 @@ fun SparkletMainScreen(
         )
     }
 
+    if (showBoardSettingsDialog) {
+        BoardFlashSettingsDialog(
+            current = state.boardFlashSettings,
+            onDismiss = { showBoardSettingsDialog = false },
+            onApply = onUpdateBoardFlashSettings,
+        )
+    }
+
+    if (showBatchDialog) {
+        BatchFlashDialog(
+            batchState = state.batchState,
+            onDismiss = { showBatchDialog = false },
+            onSaveConfig = onUpdateBatchConfig,
+            onResetCounter = onResetBatchSession,
+            onExportCsv = {
+                val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                batchCsvCreator.launch("sparklet-batch-$stamp.csv")
+            },
+        )
+    }
+
+    if (showSupportDiagnosticsDialog) {
+        UsbSupportDiagnosticsDialog(
+            devices = state.usbDiagnostics,
+            onRefresh = onRefreshUsbDiagnostics,
+            onBuildBundle = onBuildSupportBundle,
+            onShareBundle = onSystemShareText,
+            onSaveBundleFile = { redact, fullLogs ->
+                pendingBundleRedact = redact
+                pendingBundleFullLogs = fullLogs
+                val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                supportBundleCreator.launch("sparklet-support-$stamp.txt")
+            },
+            onDismiss = { showSupportDiagnosticsDialog = false },
+        )
+    }
+
+    if (showTelemetryDialog) {
+        TelemetryMapDialog(
+            summary = state.telemetrySummary,
+            onAnalyzeUartBuffer = onAnalyzeSerialTelemetry,
+            onPickCsvFile = { telemetryCsvPicker.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
+            onExportKml = {
+                val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                kmlExportCreator.launch("sparklet-map-$stamp.kml")
+            },
+            onExportGeoJson = {
+                val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                geoJsonExportCreator.launch("sparklet-map-$stamp.geojson")
+            },
+            onDismiss = { showTelemetryDialog = false },
+        )
+    }
+
+    if (showFsExtractorDialog || state.filesystemReport != null) {
+        FilesystemExtractorDialog(
+            report = state.filesystemReport,
+            isBusy = state.isInspectingFs,
+            onPickPartitionDump = { fsDumpPicker.launch(arrayOf("application/octet-stream", "*/*")) },
+            onDismiss = {
+                showFsExtractorDialog = false
+                onDismissFilesystemReport()
+            },
+        )
+    }
+
+    if (showWebhookDialog && state.webhooksSupported) {
+        WebhookSettingsDialog(
+            currentUrl = state.webhookUrl,
+            currentEnabled = state.webhookEnabled,
+            onSave = onSaveWebhookSettings,
+            onSendTest = onSendTestWebhook,
+            onDismiss = { showWebhookDialog = false },
+        )
+    }
+
     val sharing = shareTargetResource
     if (sharing != null) {
         ProfileShareDialog(
@@ -307,6 +459,7 @@ fun SparkletMainScreen(
         state.detectedChip,
         searchQuery,
         activeFilter,
+        activeBoardModel,
     ) {
         state.allResources.filter { res ->
             val matchesFilter = when (activeFilter) {
@@ -316,14 +469,17 @@ fun SparkletMainScreen(
                 "MANUAL" -> res.origin == ResourceOrigin.MANUAL
                 else -> res.chip.label.equals(activeFilter, ignoreCase = true)
             }
+            val matchesBoard = activeBoardModel == "All Boards" ||
+                res.boardModel.equals(activeBoardModel, ignoreCase = true)
             val q = searchQuery.trim()
             val matchesQuery = q.isEmpty() ||
                 res.name.contains(q, ignoreCase = true) ||
                 res.summary.contains(q, ignoreCase = true) ||
                 res.category.contains(q, ignoreCase = true) ||
                 res.chip.label.contains(q, ignoreCase = true) ||
+                res.boardModel.contains(q, ignoreCase = true) ||
                 res.license.contains(q, ignoreCase = true)
-            matchesFilter && matchesQuery
+            matchesFilter && matchesBoard && matchesQuery
         }
     }
 
@@ -332,6 +488,8 @@ fun SparkletMainScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             SparkletTopHeader(
+                editionBadge = state.editionBadge,
+                isFullEdition = state.isFullEdition,
                 isDarkTheme = isDarkTheme,
                 onToggleTheme = onToggleTheme,
             )
@@ -368,6 +526,8 @@ fun SparkletMainScreen(
                             baudRate = state.targetBaudRate,
                             manualBootMode = state.manualBootMode,
                             loadedRamStubLabel = state.loadedRamStubLabel,
+                            boardSettingsSummary = state.boardFlashSettings.summaryLine(),
+                            batchSummary = if (state.batchState.enabled) state.batchState.statusSummary() else null,
                             isFlashing = state.isFlashing,
                             onScanUsb = onScanUsb,
                             onSelectBoard = onSelectBoard,
@@ -375,6 +535,9 @@ fun SparkletMainScreen(
                             onSelectBaudRate = onSelectBaudRate,
                             onSetManualBootMode = onSetManualBootMode,
                             onProbeBoard = onProbeBoard,
+                            onForceReset = onResetBoard,
+                            onOpenBoardSettings = { showBoardSettingsDialog = true },
+                            onOpenBatchDialog = { showBatchDialog = true },
                             onEraseNvs = onEraseNvs,
                             onEraseFullFlash = onEraseFullFlash,
                             onOpenBackupDialog = { showBackupDialog = true },
@@ -401,6 +564,10 @@ fun SparkletMainScreen(
                             onSetEraseNvsBeforeFlash = onSetEraseNvsBeforeFlash,
                             onSetVerifyMd5AfterFlash = onSetVerifyMd5AfterFlash,
                             onInspectBinary = onInspectSelectedBinary,
+                            onExportForSd = { res ->
+                                val safe = res.id.lowercase().replace(Regex("[^a-z0-9_-]+"), "-")
+                                sdExportCreator.launch("$safe-sd.bin")
+                            },
                             onShareProfile = { res -> shareTargetResource = res },
                             onFlash = onFlashSelected,
                             onCancel = onCancelFlash,
@@ -424,6 +591,10 @@ fun SparkletMainScreen(
                                 backupDocumentCreator.launch("sparklet-${part.label}-${part.offsetHex.lowercase()}.bin")
                             },
                             onErasePartition = onErasePartition,
+                            onInspectPartitionFs = { part ->
+                                showFsExtractorDialog = true
+                                onInspectLivePartitionFs(part)
+                            },
                         )
                     }
                     if (state.serialLines.isNotEmpty()) {
@@ -463,6 +634,8 @@ fun SparkletMainScreen(
                             onQueryChange = { searchQuery = it },
                             activeFilter = activeFilter,
                             onFilterChange = { activeFilter = it },
+                            activeBoardModel = activeBoardModel,
+                            onBoardModelChange = { activeBoardModel = it },
                             detectedChip = state.detectedChip,
                         )
                     }
@@ -545,6 +718,26 @@ fun SparkletMainScreen(
                     }
                     item {
                         AtomicSectionHeader(
+                            title = "Support Tools, Diagnostics & Lab Utilities",
+                            starColor = colors.seafoam,
+                        )
+                    }
+                    item {
+                        SupportToolsAndLabPanel(
+                            editionBadge = state.editionBadge,
+                            webhooksSupported = state.webhooksSupported,
+                            webhookActive = state.webhookEnabled && state.webhookUrl.isNotBlank(),
+                            onOpenUsbDiagnostics = {
+                                onRefreshUsbDiagnostics()
+                                showSupportDiagnosticsDialog = true
+                            },
+                            onOpenTelemetryMap = { showTelemetryDialog = true },
+                            onOpenFsExtractor = { showFsExtractorDialog = true },
+                            onOpenWebhooks = { showWebhookDialog = true },
+                        )
+                    }
+                    item {
+                        AtomicSectionHeader(
                             title = "Mission Log (Flash History)",
                             starColor = colors.sage,
                         )
@@ -593,7 +786,105 @@ fun SparkletMainScreen(
 }
 
 @Composable
+private fun SupportToolsAndLabPanel(
+    editionBadge: String,
+    webhooksSupported: Boolean,
+    webhookActive: Boolean,
+    onOpenUsbDiagnostics: () -> Unit,
+    onOpenTelemetryMap: () -> Unit,
+    onOpenFsExtractor: () -> Unit,
+    onOpenWebhooks: () -> Unit,
+) {
+    val colors = SparkletTheme.colors
+    RetroPanelCard(accentColor = colors.seafoam) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Workshop Diagnostics & Converters",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            DustyTagPill(
+                text = editionBadge,
+                accentColor = if (webhooksSupported) colors.coral else colors.sage,
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "Diagnose USB-C OTG drivers & cables, export redacted support bundles, convert WiGLE/NMEA telemetry to KML/GeoJSON, and inspect SPIFFS/LittleFS/NVS dumps.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RetroPushButton(
+                label = "USB & Support",
+                onClick = onOpenUsbDiagnostics,
+                containerColor = colors.seafoam,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            RetroPushButton(
+                label = "KML / GeoJSON",
+                onClick = onOpenTelemetryMap,
+                containerColor = colors.periwinkle,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RetroPushButton(
+                label = "FS / NVS Inspect",
+                onClick = onOpenFsExtractor,
+                containerColor = colors.plum,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            if (webhooksSupported) {
+                RetroPushButton(
+                    label = if (webhookActive) "Webhooks ★ ON" else "Webhooks",
+                    onClick = onOpenWebhooks,
+                    containerColor = if (webhookActive) colors.coral else colors.marigold,
+                    contentColor = MaterialTheme.colorScheme.onTertiary,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .border(1.3.dp, colors.sage, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "F-DROID FOSS • NO WEBHOOKS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.sage,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SparkletTopHeader(
+    editionBadge: String,
+    isFullEdition: Boolean,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
 ) {
@@ -626,6 +917,10 @@ private fun SparkletTopHeader(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         AtomicStarburst(color = colors.coral, size = 16.dp)
+                        DustyTagPill(
+                            text = editionBadge,
+                            accentColor = if (isFullEdition) colors.coral else colors.sage,
+                        )
                     }
                     Text(
                         text = if (isDarkTheme) "ESP32 CONTROL ROOM" else "ESP32 DAYLIGHT DINER",
@@ -717,6 +1012,8 @@ private fun UsbHardwarePanel(
     baudRate: Int,
     manualBootMode: Boolean,
     loadedRamStubLabel: String?,
+    boardSettingsSummary: String,
+    batchSummary: String?,
     isFlashing: Boolean,
     onScanUsb: () -> Unit,
     onSelectBoard: (Int) -> Unit,
@@ -724,6 +1021,9 @@ private fun UsbHardwarePanel(
     onSelectBaudRate: (Int) -> Unit,
     onSetManualBootMode: (Boolean) -> Unit,
     onProbeBoard: () -> Unit,
+    onForceReset: () -> Unit,
+    onOpenBoardSettings: () -> Unit,
+    onOpenBatchDialog: () -> Unit,
     onEraseNvs: () -> Unit,
     onEraseFullFlash: () -> Unit,
     onOpenBackupDialog: () -> Unit,
@@ -763,6 +1063,33 @@ private fun UsbHardwarePanel(
                 DustyTagPill(text = detectedChip.label, accentColor = colors.periwinkle)
             }
         }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            MiniPowerToolChip(
+                label = "Board Settings",
+                accent = colors.periwinkle,
+                enabled = !isFlashing,
+                onClick = onOpenBoardSettings,
+            )
+            MiniPowerToolChip(
+                label = if (batchSummary != null) "Batch: $batchSummary" else "Batch Mode",
+                accent = if (batchSummary != null) colors.coral else colors.marigold,
+                enabled = !isFlashing,
+                onClick = onOpenBatchDialog,
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "PROFILE: $boardSettingsSummary",
+            style = telemetry.hexCaption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
         Spacer(modifier = Modifier.height(10.dp))
 
@@ -872,7 +1199,10 @@ private fun UsbHardwarePanel(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     SupportedFlashBaudRates.forEach { rate ->
                         val active = rate == baudRate
                         val shape = RoundedCornerShape(50)
@@ -963,6 +1293,12 @@ private fun UsbHardwarePanel(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     MiniPowerToolChip(
+                        label = "Force Reset",
+                        accent = colors.coral,
+                        enabled = !isFlashing,
+                        onClick = onForceReset,
+                    )
+                    MiniPowerToolChip(
                         label = "Wi-Fi OTA",
                         accent = colors.seafoam,
                         enabled = !isFlashing,
@@ -1031,6 +1367,7 @@ private fun FlashDeckPanel(
     onSetEraseNvsBeforeFlash: (Boolean) -> Unit,
     onSetVerifyMd5AfterFlash: (Boolean) -> Unit,
     onInspectBinary: () -> Unit,
+    onExportForSd: (Esp32Resource) -> Unit,
     onShareProfile: (Esp32Resource) -> Unit,
     onFlash: () -> Unit,
     onCancel: () -> Unit,
@@ -1093,8 +1430,9 @@ private fun FlashDeckPanel(
             else -> "HTTPS"
         }
         val licensePart = selectedResource.license.takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""
+        val boardPart = selectedResource.boardModel.takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""
         Text(
-            text = "${selectedResource.version}$sizePart • $srcLabel$licensePart",
+            text = "${selectedResource.version}$sizePart$boardPart • $srcLabel$licensePart",
             style = telemetry.hexCaption,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1202,6 +1540,14 @@ private fun FlashDeckPanel(
                 onClick = onInspectBinary,
                 enabled = !state.isFlashing && !state.isInspectingBinary,
                 containerColor = colors.periwinkle,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            RetroPushButton(
+                label = if (state.isExportingSd) "Saving SD..." else "Save for SD",
+                onClick = { onExportForSd(selectedResource) },
+                enabled = !state.isFlashing && !state.isExportingSd,
+                containerColor = colors.sage,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.weight(1f),
             )
@@ -1435,6 +1781,8 @@ private fun CatalogSearchAndFilters(
     onQueryChange: (String) -> Unit,
     activeFilter: String,
     onFilterChange: (String) -> Unit,
+    activeBoardModel: String,
+    onBoardModelChange: (String) -> Unit,
     detectedChip: Esp32ChipFamily?,
 ) {
     val colors = SparkletTheme.colors
@@ -1448,12 +1796,13 @@ private fun CatalogSearchAndFilters(
         add("ESP32" to "ESP32")
         add("ESP32-S3" to "ESP32-S3")
         add("ESP32-C3" to "ESP32-C3")
+        add("ESP32-C5" to "ESP32-C5")
         add("ESP32-C6" to "ESP32-C6")
         add("ESP32-S2" to "ESP32-S2")
         add("ESP32-P4" to "ESP32-P4")
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
@@ -1464,7 +1813,7 @@ private fun CatalogSearchAndFilters(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             },
-            placeholder = { Text("Search WLED, MicroPython, Meshtastic, ESPHome...") },
+            placeholder = { Text("Search WLED, M5Launcher, CYD, Meshtastic, ESPHome...") },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
@@ -1502,6 +1851,33 @@ private fun CatalogSearchAndFilters(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+
+        // Hardware Board Model filter strip (inspired by ESP Terminator board picker)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            DefaultBoardModels.forEach { board ->
+                val selected = board == activeBoardModel
+                val shape = RoundedCornerShape(50)
+                Box(
+                    modifier = Modifier
+                        .clip(shape)
+                        .background(if (selected) colors.periwinkle else MaterialTheme.colorScheme.surfaceContainer)
+                        .border(1.2.dp, colors.panelBorder, shape)
+                        .clickable { onBoardModelChange(board) }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        text = board.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -1574,11 +1950,12 @@ private fun FirmwareCatalogCard(
                 }
             }
         }
+        val boardSuffix = resource.boardModel.takeIf { it.isNotBlank() && it != "Generic DevKit" }?.let { " • $it" } ?: ""
         Text(
             text = if (resource.isMultiPart) {
-                "${resource.version} • ${resource.resolvedSegments().size} parts (${resource.offsetSummary()})"
+                "${resource.version}$boardSuffix • ${resource.resolvedSegments().size} parts (${resource.offsetSummary()})"
             } else {
-                "${resource.version} • ${resource.flashOffset}"
+                "${resource.version}$boardSuffix • ${resource.flashOffset}"
             },
             style = SparkletTheme.telemetry.hexCaption,
             color = if (resource.isMultiPart) colors.plum else MaterialTheme.colorScheme.onSurfaceVariant,

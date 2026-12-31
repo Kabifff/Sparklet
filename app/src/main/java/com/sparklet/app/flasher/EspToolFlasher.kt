@@ -310,6 +310,15 @@ class EspToolFlasher(
     }
 
     /**
+     * Performs a clean hardware reset via RTS without entering download mode.
+     */
+    suspend fun forceReset() {
+        onLog("Force resetting ESP32 board via RTS...")
+        hardReset()
+        onLog("Board reset pulse complete ★")
+    }
+
+    /**
      * Flashes a single firmware image starting at [flashOffset] (e.g. 0x10000 or 0x0).
      */
     suspend fun flashFirmware(
@@ -321,6 +330,7 @@ class EspToolFlasher(
         verifyMd5: Boolean = true,
         manualBootMode: Boolean = false,
         ramStub: EspRamStub? = null,
+        boardSettings: BoardFlashSettings = BoardFlashSettings(baudRate = targetBaudRate),
         onProgress: (FlashProgress) -> Unit = {},
     ): Esp32ChipFamily? = flashSegments(
         segments = listOf(
@@ -336,13 +346,15 @@ class EspToolFlasher(
         verifyMd5 = verifyMd5,
         manualBootMode = manualBootMode,
         ramStub = ramStub,
+        boardSettings = boardSettings,
         onProgress = onProgress,
     )
 
     /**
      * Flashes one or more [FlashSegmentImage] parts in a single ESP32 ROM bootloader session,
-     * checking for address overlaps first, optionally uploading a RAM flasher stub, wiping NVS,
-     * and verifying each written region via `SPI_FLASH_MD5`.
+     * checking for address overlaps first, applying optional [BoardFlashSettings] header overrides,
+     * optionally uploading a RAM flasher stub, wiping NVS or full flash, and verifying each written
+     * region via `SPI_FLASH_MD5`.
      */
     suspend fun flashSegments(
         segments: List<FlashSegmentImage>,
@@ -352,6 +364,7 @@ class EspToolFlasher(
         verifyMd5: Boolean = true,
         manualBootMode: Boolean = false,
         ramStub: EspRamStub? = null,
+        boardSettings: BoardFlashSettings = BoardFlashSettings(baudRate = targetBaudRate),
         onProgress: (FlashProgress) -> Unit = {},
     ): Esp32ChipFamily? {
         if (segments.isEmpty()) {
@@ -367,8 +380,23 @@ class EspToolFlasher(
             throw EspFlashException(overlaps.first().message())
         }
 
-        val totalBytesAll = segments.sumOf { it.bytes.size }.coerceAtLeast(1)
-        val totalParts = segments.size
+        val preparedSegments = if (boardSettings.hasHeaderOverrides) {
+            onLog("Applying Board Flash Settings overrides (${boardSettings.summaryLine()})...")
+            segments.map { seg ->
+                seg.copy(
+                    bytes = EspImageHeaderPatcher.applyOverrides(
+                        bytes = seg.bytes,
+                        flashOffset = seg.flashOffset,
+                        settings = boardSettings,
+                    ),
+                )
+            }
+        } else {
+            segments
+        }
+
+        val totalBytesAll = preparedSegments.sumOf { it.bytes.size }.coerceAtLeast(1)
+        val totalParts = preparedSegments.size
 
         onProgress(
             FlashProgress(
@@ -400,7 +428,20 @@ class EspToolFlasher(
             attachSpiFlash()
         }
 
-        if (eraseNvsFirst) {
+        if (boardSettings.requestFullErase) {
+            val eraseBytes = (chipInfo.flashSizeMb ?: 4) * 1024 * 1024
+            onLog("Pre-flash Full SPI Flash Erase (${eraseBytes / (1024 * 1024)} MB)...")
+            sendCommand(
+                command = EspProtocol.CMD_FLASH_BEGIN,
+                payload = EspProtocol.intsLe(
+                    eraseBytes,
+                    0,
+                    EspProtocol.FLASH_WRITE_SIZE,
+                    0,
+                ),
+                timeoutMs = 45_000,
+            )
+        } else if (eraseNvsFirst) {
             onLog("Pre-flash NVS wipe (0x9000, 20 KB)...")
             sendCommand(
                 command = EspProtocol.CMD_FLASH_BEGIN,
@@ -425,9 +466,9 @@ class EspToolFlasher(
         val startTimeMs = System.currentTimeMillis()
         var completedBytesBeforePart = 0
 
-        segments.forEachIndexed { index, segment ->
+        preparedSegments.forEachIndexed { index, segment ->
             val partNum = index + 1
-            val isLastPart = index == segments.lastIndex
+            val isLastPart = index == preparedSegments.lastIndex
             val offsetHex = "0x${segment.flashOffset.toString(16).uppercase()}"
             onLog("[$partNum/$totalParts] Flashing ${segment.label} (${segment.bytes.size} B) -> $offsetHex")
 
@@ -474,7 +515,7 @@ class EspToolFlasher(
                     totalParts = totalParts,
                 ),
             )
-            md5AllOk = verifySegmentsMd5(segments)
+            md5AllOk = verifySegmentsMd5(preparedSegments)
             // Now finalize ROM flash session (stay in bootloader; hardReset boots cleanly)
             sendCommand(
                 command = if (useCompression) EspProtocol.CMD_FLASH_DEFL_END else EspProtocol.CMD_FLASH_END,
@@ -483,25 +524,31 @@ class EspToolFlasher(
             )
         }
 
-        onProgress(
-            FlashProgress(
-                stage = FlashStage.RESETTING_BOARD,
-                fraction = 0.98f,
-                message = "Hard resetting board via RTS...",
-                detectedChip = detectedChip,
-                chipInfo = chipInfo,
-                bytesWritten = totalBytesAll,
-                totalBytes = totalBytesAll,
-                currentPartIndex = totalParts,
-                totalParts = totalParts,
-                md5Verified = md5AllOk,
-            ),
-        )
-        hardReset()
+        if (boardSettings.autoResetAfterFlash) {
+            if (boardSettings.autoResetDelayMs > 0) {
+                delay(boardSettings.autoResetDelayMs.toLong().coerceAtMost(5000L))
+            }
+            onProgress(
+                FlashProgress(
+                    stage = FlashStage.RESETTING_BOARD,
+                    fraction = 0.98f,
+                    message = "Hard resetting board via RTS...",
+                    detectedChip = detectedChip,
+                    chipInfo = chipInfo,
+                    bytesWritten = totalBytesAll,
+                    totalBytes = totalBytesAll,
+                    currentPartIndex = totalParts,
+                    totalParts = totalParts,
+                    md5Verified = md5AllOk,
+                ),
+            )
+            hardReset()
+        }
 
         val elapsedSec = ((System.currentTimeMillis() - startTimeMs).coerceAtLeast(1L)) / 1000f
         val avgKbps = (totalBytesAll / 1024f) / elapsedSec
         val md5Tag = if (md5AllOk) " • MD5 verified" else ""
+        val resetTag = if (boardSettings.autoResetAfterFlash) " & rebooted" else " (reset held)"
         onLog(
             "Flash complete ($totalParts part(s), $totalBytesAll bytes in " +
                 "${"%.1f".format(elapsedSec)}s, ${"%.1f".format(avgKbps)} KB/s$md5Tag) ★",
@@ -510,7 +557,7 @@ class EspToolFlasher(
             FlashProgress(
                 stage = FlashStage.SUCCESS,
                 fraction = 1f,
-                message = "Flashed $totalParts part(s)$md5Tag & rebooted ★",
+                message = "Flashed $totalParts part(s)$md5Tag$resetTag ★",
                 detectedChip = detectedChip,
                 chipInfo = chipInfo,
                 bytesWritten = totalBytesAll,

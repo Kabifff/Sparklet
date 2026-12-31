@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Reference F-Droid / IzzyOnDroid build recipe for Sparklet (F-Droid FOSS flavor)
+Categories:
+  - Development
+  - System
+License: GPL-3.0-or-later
+AuthorName: Kabifff
+SourceCode: https://github.com/Kabifff/Sparklet
+IssueTracker: https://github.com/Kabifff/Sparklet/issues
+Changelog: https://github.com/Kabifff/Sparklet/releases
+
+AutoName: Sparklet
+
+RepoType: git
+Repo: https://github.com/Kabifff/Sparklet.git
+
+Builds:
+  - versionName: 0.6.0
+    versionCode: 6
+    commit: v0.6.0
+    subdir: app
+    gradle:
+      - fdroid
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 0.6.0
+CurrentVersionCode: 6

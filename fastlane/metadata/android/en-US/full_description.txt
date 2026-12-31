@@ -1,20 +1,21 @@
 Sparklet is a free, open-source (GPL-3.0-or-later) 1950s retro-futuristic Android app for connecting to ESP32 and ESP8266 boards over USB-C (OTG) or local Wi-Fi OTA and flashing firmware directly from a constantly auto-updated database — or from your own local .bin files and multi-part profiles.
 
-Hardware, Flashing & Partition Power Tools:
+Hardware, Board Settings & Partition Power Tools:
 • Direct USB-C OTG flashing for ESP32, ESP32-S2, ESP32-S3, ESP32-C2, ESP32-C3, ESP32-C5, ESP32-C6, ESP32-C61, ESP32-H2, ESP32-P4, and ESP8266 (native Espressif USB-JTAG/CDC, Silicon Labs CP210x, WCH CH340/CH9102, and FTDI)
-• Single-image and multi-part profiles (Bootloader + Partitions + boot_app0 + Application) in one ROM bootloader session with zlib compression, RAM flasher stub JSON support, and pre-flash address overlap guard
-• Visual Partition Table Inspector & Flash Memory Map: read live 0x8000 partition tables with per-partition Dump .bin and Wipe actions
-• Firmware .bin Binary Analyzer reading 0xE9 headers and ESP-IDF app metadata (project, version, compile date, IDF version)
-• Chip Telemetry Inspector (silicon family + eFuse MAC), post-flash hardware SPI_FLASH_MD5 verification, Manual Boot Mode for quirky OTG adapters, Custom Offset/Size Flash Backup, Keep-Screen-On lock, and Improv Wi-Fi Serial provisioning
+• Board Flash Settings: override SPI Flash Mode (QIO/DIO/QOUT/DOUT), Frequency (80/40/26/20 MHz), Size (1–32 MB), Baud Rate (9600–921600), Full Erase, and Auto-Reset Delay (ms) with automatic 0xE9 header & SHA-256 patching + Force Reset
+• Batch Flashing Mode: assembly-line board counter, optional auto-flash on USB-C attach, and exportable CSV eFuse MAC manifest
+• Save for SD (.bin): export single-image or stitched 0xFF-padded multi-part .bin files ready for M5Launcher, CYD, and SD updaters
+• Visual Partition Table Inspector & Flash Memory Map (0x8000) with per-partition FS/NVS Inspect, Dump .bin, and Wipe
+• SPIFFS / LittleFS / NVS Partition Inspector + Firmware .bin Binary Analyzer + Pre-Flash Address Overlap Guard
+• Chip Telemetry Inspector (silicon family + eFuse MAC), hardware SPI_FLASH_MD5 verification, Manual Boot Mode, RAM Flasher Stub JSON loader, Custom Flash Backup, Keep-Screen-On lock, and Improv Wi-Fi Serial provisioning
 
-Wireless Wi-Fi OTA & Workshop Sharing:
-• Local Wi-Fi OTA via ArduinoOTA (UDP/MD5/TCP) and WLED (/update) or Tasmota (/u2) HTTP multipart upload with mDNS discovery
-• Share and import flash profiles via offline scannable QR codes, sparklet://profile deep links, and sparklet-profile.json files
+Diagnostics, Telemetry Maps, Wireless Wi-Fi OTA & Sharing:
+• USB/Driver Diagnostics & Redacted Support Bundle exporter (masks MACs, LAN IPs, and secrets)
+• Telemetry / Wardrive CSV & NMEA log analyzer with KML 2.2 and GeoJSON map export
+• Local Wi-Fi OTA via ArduinoOTA (UDP/MD5/TCP) and WLED/Tasmota HTTP multipart upload with mDNS discovery
+• Offline scannable QR codes, sparklet://profile deep links, and sparklet-profile.json sharing
 
-Live Firmware Database & Field Kit Mode:
-• Auto-updated catalog of WLED (4-part installs), MicroPython, Meshtastic, ESPHome, Tasmota32, Bruce, and ESP32 Marauder builds
-• Field Kit offline cache, ESP Web Tools manifest.json importer, connected board auto-match filter, and Mission Log history
-
-Interactive Serial Console, CRT Oscilloscope & 1950s Theme:
-• Live UART monitor (9600 / 74880 / 115200 / 460800) with command input, quick macros, ANSI/ESP-IDF log highlighting, .txt export, and a 6-channel retro 1950s CRT Serial Oscilloscope Plotter (Text / CRT Scope / Split views)
+Board-Targeted Open-Source Database & 1950s Theme:
+• Auto-updated FOSS catalog (WLED 4-part, MicroPython, Meshtastic, ESPHome, Tasmota32, M5Launcher, openHASP, CrossPoint Reader) with Board Model filters, Field Kit offline cache, ESP Web Tools manifest.json importer, and Mission Log history
+• Live UART monitor (9600 / 74880 / 115200 / 460800) with command input, quick macros, ANSI/ESP-IDF highlighting, .txt export, and a 6-channel 1950s CRT Serial Oscilloscope Plotter (Text / CRT Scope / Split views)
 • Daylight Diner (light) and Control Room (dark) dusty 1950s palettes, four offline-bundled retro display fonts, and optional synthesized space-age chimes & tactile haptics

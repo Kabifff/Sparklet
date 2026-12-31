@@ -620,6 +620,7 @@ fun PartitionMapPanel(
     onReadPartitions: () -> Unit,
     onDumpPartition: (EspPartitionEntry) -> Unit,
     onErasePartition: (EspPartitionEntry) -> Unit,
+    onInspectPartitionFs: ((EspPartitionEntry) -> Unit)? = null,
 ) {
     val colors = SparkletTheme.colors
     val telemetry = SparkletTheme.telemetry
@@ -722,6 +723,16 @@ fun PartitionMapPanel(
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (onInspectPartitionFs != null && part.typeName == "data") {
+                                Text(
+                                    text = "FS",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.periwinkle,
+                                    modifier = Modifier
+                                        .clickable(enabled = canInteract) { onInspectPartitionFs(part) }
+                                        .padding(4.dp),
+                                )
+                            }
                             Text(
                                 text = "DUMP",
                                 style = MaterialTheme.typography.labelSmall,

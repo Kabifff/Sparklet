@@ -4,42 +4,58 @@
 
 ---
 
+## Two Editions (Both 100% GPL-3.0-or-later, Installable Side-by-Side)
+
+| Edition | Application ID | Included Capabilities |
+|---|---|---|
+| **Sparklet (F-Droid FOSS Edition)** (`fdroid` flavor) | `com.sparklet.app` | Pure F-Droid-compliant build (no webhooks, no proprietary Play dependency blocks, reproducible recipe in [`fdroid/com.sparklet.app.yml`](fdroid/com.sparklet.app.yml)). Includes all USB-C & Wi-Fi OTA flashing tools, Board Flash Settings, Batch Flashing, Save for SD, Partition Map, SPIFFS/LittleFS/NVS Inspector, CRT Oscilloscope, KML/GeoJSON Exporter, USB Diagnostics & Redacted Support Bundle, QR Sharing, and core open-source catalog (**WLED**, **MicroPython**, **Meshtastic**, **ESPHome**, **Tasmota32**, **M5Launcher**, **openHASP**, **CrossPoint Reader**). |
+| **Sparklet Full Edition** (`full` flavor) | `com.sparklet.app.full` | Everything in the F-Droid Edition **plus** the extended community wireless lab catalog (**GhostESP: Revival**, **Bruce**, **ESP32 Marauder**, **Radio Ink**) and optional **Webhook Alerts** (Discord, Slack, `ntfy.sh`, Home Assistant) on flash/batch completion. |
+
+*(Both editions also allow adding any custom `.bin`, URL, or ESP Web Tools `manifest.json` by hand.)*
+
+---
+
 ## Core Capabilities
 
-### 1. Pro USB-C (OTG) ESP32 Flasher & Hardware Power Tools
+### 1. Pro USB-C (OTG) ESP32 Flasher, Board Settings & Batch Mode
 - Built on `usb-serial-for-android` (`3.8.1`, MIT) + a pure-Kotlin Espressif SLIP bootloader engine (`app/src/main/java/com/sparklet/app/flasher/`):
-  - **Expanded Espressif Silicon**: Detects and flashes **ESP32**, **ESP32-S2**, **ESP32-S3**, **ESP32-C2**, **ESP32-C3**, **ESP32-C5**, **ESP32-C6**, **ESP32-C61**, **ESP32-H2**, **ESP32-P4**, and **ESP8266** across Espressif native USB-JTAG/CDC (`0x303A`), Silicon Labs `CP2102`/`CP2104`/`CP2102N` (`0x10C4`), WCH `CH340`/`CH341`/`CH9102` (`0x1A86`), and FTDI (`0x0403`).
-  - **Single-Image & Multi-Part Flashing + Overlap Guard**: Flash merged factory images (`0x0`) OR multi-part profiles (**Bootloader** + **Partitions** + **`boot_app0`** + **Application**) in one ROM bootloader session with zlib compression (`FLASH_DEFL_BEGIN` / `DATA` / `END`), SHA-256 verification, `.zip` extraction, and a pre-flash **address overlap guard** (`EspBinaryAnalyzer.detectSegmentOverlaps`) that prevents corrupting adjacent partitions.
-  - **Visual Partition Table Inspector & Flash Memory Map**: Reads the live `0x8000` binary partition table directly from the connected ESP32, renders a proportional dusty-color memory bar map, and lets you **Dump `.bin`** or **Wipe** any individual partition (e.g. `nvs`, `spiffs`, `littlefs`, `ota_0`).
-  - **Firmware `.bin` Binary Analyzer**: Parses Espressif `0xE9` image headers (SPI mode, flash size, frequency, entry point, target chip) and ESP-IDF `esp_app_desc_t` (`0xABCD5432`) metadata (project name, app version, compile date/time, IDF version).
-  - **RAM Flasher Stub Loader & Manual Boot Mode**: Load an `esp-flasher-stub` JSON directly into chip RAM (`MEM_BEGIN`/`MEM_DATA`/`MEM_END` + `"OHAI"` handshake), toggle **Manual Boot Mode** (skip DTR/RTS auto-reset with extended SYNC retries for stubborn OTG cables), and keep the screen awake automatically (`FLAG_KEEP_SCREEN_ON`) during long sessions.
-  - **Chip Telemetry, Hardware MD5, Custom Backup & Improv Wi-Fi**: Reads silicon family + eFuse MAC (`READ_REG`), verifies written flash via hardware `SPI_FLASH_MD5`, supports custom offset/size flash backups (`READ_FLASH_SLOW`), one-tap NVS/Full Flash Erase, and **Improv Wi-Fi Serial v1** provisioning.
+  - **11 Espressif Chips**: **ESP32**, **ESP32-S2**, **ESP32-S3**, **ESP32-C2**, **ESP32-C3**, **ESP32-C5**, **ESP32-C6**, **ESP32-C61**, **ESP32-H2**, **ESP32-P4**, and **ESP8266** across Espressif native USB-JTAG/CDC (`0x303A`), Silicon Labs `CP210x` (`0x10C4`), WCH `CH340`/`CH9102` (`0x1A86`), and FTDI (`0x0403`).
+  - **Board Flash Settings (`0xE9` Header Patcher)**: Override **Flash Mode** (`QIO`/`DIO`/`QOUT`/`DOUT`), **Flash Frequency** (`80`/`40`/`26`/`20 MHz`), **Flash Size** (`1`–`32 MB`), **Baud Rate** (`9600`–`921600`), **Request Full Erase**, and **Auto-Reset Delay (ms)** with automatic ESP-IDF SHA-256 hash recalculation + **Force Reset** button.
+  - **Batch Flashing Mode**: Assembly-line counter (`completed/target • failed`), optional **Auto-Flash on USB Attach**, and exportable **CSV eFuse MAC manifest**.
+  - **Save for SD (Merged `.bin` Builder)**: Stitches single-image or multi-part profiles into a single `0xFF`-padded merged `.bin` ready for **M5Launcher**, **CYD**, and microSD updaters.
+  - **Single-Image & Multi-Part Flashing + Overlap Guard**: Bootloader + Partitions + `boot_app0` + App in one session with zlib compression, SHA-256 check, `.zip` extraction, pre-flash overlap guard, **RAM Flasher Stub JSON** loader (`MEM_BEGIN`/`MEM_DATA`/`MEM_END` + `"OHAI"`), **Manual Boot Mode**, hardware `SPI_FLASH_MD5` verification, and **Improv Wi-Fi Serial v1**.
 
-### 2. Wireless Wi-Fi OTA & Workshop Profile Sharing
-- **Wireless Wi-Fi OTA Updates**: Flash ESP32 devices on your local network with **ArduinoOTA** (UDP invitation + MD5 challenge-response + TCP stream) or **HTTP Multipart OTA** for **WLED** (`/update`) and **Tasmota** (`/u2`), paired with automatic Android `NsdManager` **mDNS discovery** (`_arduino._tcp.`, `_wled._tcp.`, `_esphomelib._tcp.`).
-- **Offline QR Codes & `sparklet://profile` Sharing**: Share any single-image or multi-part profile as a pure-Kotlin scannable QR code, `sparklet://profile?data=...` deep link, or `sparklet-profile.json` file for workshops and clubs.
+### 2. Visual Partition Map, `.bin` Analyzer & SPIFFS / LittleFS / NVS Inspector
+- **Visual Partition Table Inspector**: Reads the live `0x8000` binary partition table, plots a dusty retro bar chart, and offers one-tap **FS Inspect**, **Dump `.bin`**, and **Wipe** per partition.
+- **SPIFFS / LittleFS / NVS Inspector**: Inspects live data partitions or local `.bin` dumps to browse NVS namespaces/keys, SPIFFS files, and LittleFS file references.
+- **Firmware `.bin` Binary Analyzer**: Parses `0xE9` headers and ESP-IDF `esp_app_desc_t` (`0xABCD5432`) metadata.
 
-### 3. Constantly Auto-Updating Firmware Database & Field Kit Mode
-- Tracked open-source ESP32 projects in [`catalog/sources.json`](catalog/sources.json) (26+ builds): **WLED** (4-part full installs), **MicroPython**, **Meshtastic** (official release zips), **ESPHome Web Ready**, **Tasmota32**, **Bruce**, and **ESP32 Marauder**.
-- [`.github/workflows/update-catalog.yml`](.github/workflows/update-catalog.yml) refreshes [`catalog/firmware-catalog.json`](catalog/firmware-catalog.json) every 6 hours automatically.
-- **Field Kit Offline Cache**, **ESP Web Tools `manifest.json` Importer**, **Auto-Match Connected Board** filter, and persistent **Mission Log** flash history.
+### 3. Diagnostics, Telemetry Maps, Wireless Wi-Fi OTA & Workshop Sharing
+- **USB / Driver Diagnostics & Redacted Support Bundle**: Enumerates raw Android USB VID/PID/interfaces, diagnoses charge-only cables, and copies/shares/saves Support Bundles with optional **sensitive-ID redaction** (masks MAC addresses, LAN IPs, Wi-Fi secrets, and webhook tokens).
+- **Telemetry / Wardrive Map Exporter**: Parses WiGLE CSV, generic GPS CSV, and NMEA `$GPGGA`/`$GNGGA` logs into channel/security stats and exports **KML 2.2** and **GeoJSON** maps.
+- **Wireless Wi-Fi OTA & mDNS**: **ArduinoOTA** (UDP/MD5/TCP) and **WLED/Tasmota HTTP Multipart OTA** with Android `NsdManager` mDNS discovery.
+- **Offline QR Codes & `sparklet://profile` Sharing**: Pure-Kotlin ISO/IEC 18004 QR generator + deep links + `sparklet-profile.json`.
+- **Optional Webhook Alerts *(Full Edition)***: Notify Discord, Slack, `ntfy.sh`, or Home Assistant on flash/batch completion.
 
-### 4. Interactive Serial Console, 1950s CRT Oscilloscope & Retro Theme
-- **Interactive UART Monitor & Retro CRT Plotter**: Selectable baud (`9600` / `74880` / `115200` / `460800`), live command input, one-tap quick macros (`Status 0`, `Restart 1`, `help()`, `AT+GMR`, `Ctrl+C`, `Ctrl+D`), ANSI/ESP-IDF color highlighting, `.txt` export, and a **6-channel 1950s CRT Serial Oscilloscope Plotter** with **Text**, **CRT Scope**, and **Split** views.
-- **1950s Dusty Retro-Futuristic Theme**: **Daylight Diner** (light) and **Control Room** (dark) dusty palettes, **Atomic Ray-Rocket Crest** emblem, four offline-bundled display fonts (**Righteous**, **Space Grotesk**, **Syne**, **Classic Sans**), and optional synthesized space-age chimes & tactile haptics.
-
-### 5. Automated APK Builds, Releases & F-Droid Metadata
-- [`.github/workflows/build-apks.yml`](.github/workflows/build-apks.yml) tests, builds, checksums (`SHA256SUMS.txt`), and publishes Debug & Release APKs on every push to `main` (rolling `latest` pre-release) and on `v*` tags.
-- Includes complete **F-Droid / IzzyOnDroid** metadata under [`fastlane/metadata/android/en-US/`](fastlane/metadata/android/en-US/).
-- For automatic signed Release APKs, configure repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`.
+### 4. Auto-Updating Board-Targeted Database, CRT Oscilloscope & 1950s Theme
+- **39+ Live Auto-Updating Builds** in [`catalog/sources.json`](catalog/sources.json) with **Board Model Filters** (*Generic DevKit*, *CYD 2.8"*, *M5Cardputer*, *M5StickC Plus 2*, *M5Stack Core2*, *Flipper Wi-Fi Devboard*, *Heltec V3*, *LILYGO T-Deck*, *LILYGO T-Embed*, *Xteink X3/X4*), refreshed every 6 hours via [`.github/workflows/update-catalog.yml`](.github/workflows/update-catalog.yml).
+- **Interactive UART Monitor & 6-Channel 1950s CRT Oscilloscope** (**Text**, **CRT Scope**, **Split** views), **Daylight Diner** & **Control Room** themes, 4 offline display fonts, and optional retro chimes & haptics.
 
 ---
 
 ## Building & Testing Locally
 
 ```bash
-./gradlew testDebugUnitTest
-./gradlew assembleDebug assembleRelease
+# Run unit tests for both editions
+./gradlew testFdroidDebugUnitTest testFullDebugUnitTest
+
+# Build F-Droid FOSS Edition APKs
+./gradlew assembleFdroidDebug assembleFdroidRelease
+
+# Build Full Edition APKs
+./gradlew assembleFullDebug assembleFullRelease
+
+# Refresh live firmware database
 python3 scripts/update_catalog.py
 ```
 

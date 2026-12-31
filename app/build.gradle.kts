@@ -13,8 +13,8 @@ android {
         applicationId = "com.sparklet.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -23,6 +23,28 @@ android {
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
+    }
+
+    flavorDimensions += "edition"
+    productFlavors {
+        create("fdroid") {
+            dimension = "edition"
+            buildConfigField("String", "EDITION_NAME", "\"fdroid\"")
+            buildConfigField("String", "EDITION_BADGE", "\"F-Droid FOSS\"")
+            buildConfigField("boolean", "IS_FULL_EDITION", "false")
+            buildConfigField("boolean", "ENABLE_WEBHOOKS", "false")
+            buildConfigField("boolean", "ENABLE_EXTENDED_CATALOG", "false")
+        }
+        create("full") {
+            dimension = "edition"
+            applicationIdSuffix = ".full"
+            versionNameSuffix = "-full"
+            buildConfigField("String", "EDITION_NAME", "\"full\"")
+            buildConfigField("String", "EDITION_BADGE", "\"Full Edition\"")
+            buildConfigField("boolean", "IS_FULL_EDITION", "true")
+            buildConfigField("boolean", "ENABLE_WEBHOOKS", "true")
+            buildConfigField("boolean", "ENABLE_EXTENDED_CATALOG", "true")
+        }
     }
 
     val keystorePath = System.getenv("SPARKLET_KEYSTORE_PATH")
@@ -70,6 +92,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {

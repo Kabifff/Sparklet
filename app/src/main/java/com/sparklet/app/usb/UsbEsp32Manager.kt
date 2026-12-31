@@ -37,6 +37,23 @@ data class ConnectedUsbBoard(
             "PID:0x${productId.toString(16).uppercase().padStart(4, '0')}"
 }
 
+data class UsbDiagnosticDevice(
+    val deviceId: Int,
+    val devicePath: String,
+    val productName: String,
+    val manufacturerName: String,
+    val vendorId: Int,
+    val productId: Int,
+    val deviceClass: Int,
+    val interfaceSummary: String,
+    val matchedDriver: String,
+    val hasPermission: Boolean,
+    val isEspCompatible: Boolean,
+) {
+    val vidPidHex: String
+        get() = "0x${vendorId.toString(16).uppercase().padStart(4, '0')}:0x${productId.toString(16).uppercase().padStart(4, '0')}"
+}
+
 /**
  * Manages Android USB-C / OTG discovery, permission grants, and opening serial
  * transports for ESP32 boards (native Espressif USB-JTAG/CDC, CP210x, CH340/CH9102, FTDI).
@@ -68,7 +85,7 @@ class UsbEsp32Manager(
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context, intent: Intent) {
             when (intent.action) {
-                ACTION_USB_PERMISSION -> {
+                usbPermissionAction -> {
                     val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
                     val device = extractUsbDevice(intent)
                     onLog(
@@ -100,7 +117,7 @@ class UsbEsp32Manager(
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
         }
-        val permissionFilter = IntentFilter(ACTION_USB_PERMISSION)
+        val permissionFilter = IntentFilter(usbPermissionAction)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             context.registerReceiver(usbReceiver, systemFilter, Context.RECEIVER_EXPORTED)
@@ -153,8 +170,37 @@ class UsbEsp32Manager(
         return boards
     }
 
+    /**
+     * Produces a detailed USB/Driver Diagnostics report covering every raw Android USB device
+     * attached over OTG, matched serial driver, permission state, and cable troubleshooting hints.
+     */
+    fun inspectUsbDiagnostics(): List<UsbDiagnosticDevice> {
+        val rawDevices = usbManager.deviceList.values.sortedBy { it.deviceId }
+        val matchedById = scanDevices().associateBy { it.deviceId }
+        return rawDevices.map { dev ->
+            val board = matchedById[dev.deviceId]
+            val interfaces = (0 until dev.interfaceCount).map { idx ->
+                val intf = dev.getInterface(idx)
+                "IF#$idx(class=${intf.interfaceClass},sub=${intf.interfaceSubclass},ep=${intf.endpointCount})"
+            }
+            UsbDiagnosticDevice(
+                deviceId = dev.deviceId,
+                devicePath = dev.deviceName,
+                productName = dev.productName?.takeIf { it.isNotBlank() } ?: "Unknown USB Device",
+                manufacturerName = dev.manufacturerName?.takeIf { it.isNotBlank() } ?: "Unknown Vendor",
+                vendorId = dev.vendorId,
+                productId = dev.productId,
+                deviceClass = dev.deviceClass,
+                interfaceSummary = interfaces.joinToString(", "),
+                matchedDriver = board?.bridgeLabel ?: "No ESP32 serial driver matched",
+                hasPermission = usbManager.hasPermission(dev),
+                isEspCompatible = board != null,
+            )
+        }
+    }
+
     fun requestPermission(board: ConnectedUsbBoard) {
-        val intent = Intent(ACTION_USB_PERMISSION).setPackage(context.packageName)
+        val intent = Intent(usbPermissionAction).setPackage(context.packageName)
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
         } else {
@@ -219,8 +265,10 @@ class UsbEsp32Manager(
         }
     }
 
+    private val usbPermissionAction: String
+        get() = "${context.packageName}.USB_PERMISSION"
+
     companion object {
         const val ESPRESSIF_VID = 0x303A
-        private const val ACTION_USB_PERMISSION = "com.sparklet.app.USB_PERMISSION"
     }
 }

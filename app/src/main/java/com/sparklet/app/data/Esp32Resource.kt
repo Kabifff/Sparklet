@@ -87,6 +87,8 @@ data class Esp32Resource(
     val segments: List<FlashSegment> = emptyList(),
     val origin: ResourceOrigin = ResourceOrigin.MANUAL,
     val updatedLabel: String = "Added manually",
+    val boardModel: String = "Generic",
+    val editionTier: String = "core",
 ) {
     /**
      * Returns all segments to flash in order. Single-file images are wrapped as a 1-segment list.
@@ -235,6 +237,8 @@ object Esp32ResourceCodec {
                     put("zipEntryRegex", res.zipEntryRegex)
                     put("origin", res.origin.name)
                     put("updatedLabel", res.updatedLabel)
+                    put("boardModel", res.boardModel)
+                    put("editionTier", res.editionTier)
                     if (res.segments.isNotEmpty()) {
                         val segArray = JSONArray()
                         res.segments.forEach { seg ->
@@ -285,6 +289,8 @@ object Esp32ResourceCodec {
                             segments = segments,
                             origin = ResourceOrigin.fromName(obj.optString("origin")),
                             updatedLabel = obj.optString("updatedLabel", "Added manually"),
+                            boardModel = obj.optString("boardModel", "Generic DevKit"),
+                            editionTier = obj.optString("editionTier", "core"),
                         ),
                     )
                 }
@@ -356,6 +362,8 @@ object Esp32ResourceCodec {
                         segments = parts,
                         origin = ResourceOrigin.LIVE_CATALOG,
                         updatedLabel = shortDate,
+                        boardModel = obj.optString("boardModel", "Generic DevKit"),
+                        editionTier = obj.optString("editionTier", "core"),
                     ),
                 )
             }
@@ -385,6 +393,7 @@ val DefaultCatalogResources = listOf(
         license = "MIT",
         origin = ResourceOrigin.LIVE_CATALOG,
         updatedLabel = "Starter DB",
+        boardModel = "Generic DevKit",
     ),
     Esp32Resource(
         id = "tasmota-esp32-s3-factory",
@@ -399,6 +408,7 @@ val DefaultCatalogResources = listOf(
         license = "GPL-3.0",
         origin = ResourceOrigin.LIVE_CATALOG,
         updatedLabel = "Starter DB",
+        boardModel = "Generic DevKit",
     ),
     Esp32Resource(
         id = "tasmota-esp32-c6-factory",
@@ -413,15 +423,32 @@ val DefaultCatalogResources = listOf(
         license = "GPL-3.0",
         origin = ResourceOrigin.LIVE_CATALOG,
         updatedLabel = "Starter DB",
+        boardModel = "Generic DevKit",
     ),
 )
 
 val DefaultResourceCategories = listOf(
     "Custom",
+    "Bootloader",
     "Mesh Radio",
     "Home IoT",
     "Lighting",
     "REPL & Dev",
+    "Wireless Lab",
     "Audio",
     "Utility",
+)
+
+val DefaultBoardModels = listOf(
+    "All Boards",
+    "Generic DevKit",
+    "CYD 2.8\"",
+    "M5Cardputer",
+    "M5StickC Plus 2",
+    "M5Stack Core2",
+    "Flipper Wi-Fi Devboard",
+    "Heltec V3",
+    "LILYGO T-Deck",
+    "LILYGO T-Embed",
+    "Xteink X3/X4",
 )
