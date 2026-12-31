@@ -4,6 +4,23 @@ package com.sparklet.app.flasher
 import com.sparklet.app.data.Esp32ChipFamily
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.security.MessageDigest
+
+/**
+ * Hardware telemetry probed directly from an attached ESP32's ROM & eFuse registers.
+ */
+data class EspChipInfo(
+    val chipFamily: Esp32ChipFamily,
+    val magicHex: String,
+    val macAddress: String = "Unknown",
+    val flashSizeMb: Int? = null,
+    val crystalMhz: Int = 40,
+) {
+    fun summaryLine(): String {
+        val flashText = flashSizeMb?.let { "${it}MB Flash" } ?: "Flash size auto"
+        return "${chipFamily.label} • MAC $macAddress • $flashText • ${crystalMhz}MHz"
+    }
+}
 
 /**
  * Wire-level Espressif ROM bootloader command & response definitions.
@@ -16,12 +33,15 @@ object EspProtocol {
     const val CMD_FLASH_DATA: Byte = 0x03
     const val CMD_FLASH_END: Byte = 0x04
     const val CMD_SYNC: Byte = 0x08
+    const val CMD_WRITE_REG: Byte = 0x09
     const val CMD_READ_REG: Byte = 0x0A
     const val CMD_SPI_ATTACH: Byte = 0x0D
+    const val CMD_READ_FLASH_SLOW: Byte = 0x0E
     const val CMD_CHANGE_BAUDRATE: Byte = 0x0F
     const val CMD_FLASH_DEFL_BEGIN: Byte = 0x10
     const val CMD_FLASH_DEFL_DATA: Byte = 0x11
     const val CMD_FLASH_DEFL_END: Byte = 0x12
+    const val CMD_SPI_FLASH_MD5: Byte = 0x13
 
     /** ROM register holding chip family magic identifier across ESP32 chips. */
     const val CHIP_DETECT_MAGIC_REG_ADDR: Long = 0x40001000L
@@ -31,6 +51,10 @@ object EspProtocol {
 
     /** Standard SPI flash sector size (4 KB). */
     const val FLASH_SECTOR_SIZE: Int = 0x1000
+
+    /** Default ESP-IDF NVS partition start & size (20 KB). */
+    const val NVS_DEFAULT_OFFSET: Int = 0x9000
+    const val NVS_DEFAULT_SIZE: Int = 0x5000
 
     /** Initial XOR checksum seed specified by Espressif ROM protocol. */
     const val CHECKSUM_MAGIC: Int = 0xEF
@@ -49,6 +73,11 @@ object EspProtocol {
             acc = acc xor (data[i].toInt() and 0xFF)
         }
         return acc and 0xFF
+    }
+
+    fun md5Hex(data: ByteArray): String {
+        val digest = MessageDigest.getInstance("MD5").digest(data)
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
     fun intLe(value: Int): ByteArray =
@@ -99,6 +128,23 @@ object EspProtocol {
         )
     }
 
+    /**
+     * Extracts the 32-char lowercase MD5 hex string from a `SPI_FLASH_MD5` response body.
+     * ROM returns 32 ASCII hex bytes + 4 status bytes; stub returns 16 raw bytes + 2 status bytes.
+     */
+    fun parseMd5Response(body: ByteArray): String? {
+        if (body.size >= 34) {
+            val ascii = String(body, 0, 32, Charsets.US_ASCII).lowercase()
+            if (ascii.all { it in '0'..'9' || it in 'a'..'f' }) {
+                return ascii
+            }
+        }
+        if (body.size >= 18) {
+            return body.copyOfRange(0, 16).joinToString("") { "%02x".format(it) }
+        }
+        return null
+    }
+
     fun detectChipFromMagic(magic: Int): Esp32ChipFamily? = when (magic.toLong() and 0xFFFFFFFFL) {
         0x00F01D83L -> Esp32ChipFamily.ESP32
         0x000007C6L -> Esp32ChipFamily.ESP32_S2
@@ -107,6 +153,60 @@ object EspProtocol {
         0x2CE0806FL -> Esp32ChipFamily.ESP32_C6
         0xD7B73E80L -> Esp32ChipFamily.ESP32_H2
         else -> null
+    }
+
+    /**
+     * Returns the (macWord0Addr, macWord1Addr) eFuse register pair holding the base MAC.
+     */
+    fun efuseMacRegistersFor(chip: Esp32ChipFamily): Pair<Long, Long> = when (chip) {
+        Esp32ChipFamily.ESP32 -> 0x3FF5A004L to 0x3FF5A008L
+        Esp32ChipFamily.ESP32_S2 -> 0x3F41A044L to 0x3F41A048L
+        Esp32ChipFamily.ESP32_S3 -> 0x60007044L to 0x60007048L
+        Esp32ChipFamily.ESP32_C3 -> 0x60008844L to 0x60008848L
+        Esp32ChipFamily.ESP32_C6 -> 0x600B0844L to 0x600B0848L
+        Esp32ChipFamily.ESP32_H2 -> 0x600B0844L to 0x600B0848L
+    }
+
+    /**
+     * Decodes a 6-byte base MAC address from Espressif eFuse registers `word0` and `word1`.
+     */
+    fun decodeMacAddress(word0: Int, word1: Int, chip: Esp32ChipFamily): String {
+        val bytes = if (chip == Esp32ChipFamily.ESP32) {
+            byteArrayOf(
+                ((word1 ushr 8) and 0xFF).toByte(),
+                (word1 and 0xFF).toByte(),
+                ((word0 ushr 24) and 0xFF).toByte(),
+                ((word0 ushr 16) and 0xFF).toByte(),
+                ((word0 ushr 8) and 0xFF).toByte(),
+                (word0 and 0xFF).toByte(),
+            )
+        } else {
+            byteArrayOf(
+                ((word1 ushr 8) and 0xFF).toByte(),
+                (word1 and 0xFF).toByte(),
+                ((word0 ushr 24) and 0xFF).toByte(),
+                ((word0 ushr 16) and 0xFF).toByte(),
+                ((word0 ushr 8) and 0xFF).toByte(),
+                (word0 and 0xFF).toByte(),
+            )
+        }
+        return bytes.joinToString(":") { "%02X".format(it) }
+    }
+
+    /**
+     * Decodes SPI flash capacity in MB from standard JEDEC RDID density code (byte 2).
+     */
+    fun decodeJedecFlashSizeMb(jedecId: Int): Int? {
+        val sizeCode = (jedecId ushr 16) and 0xFF
+        return when (sizeCode) {
+            0x14 -> 1
+            0x15 -> 2
+            0x16 -> 4
+            0x17 -> 8
+            0x18 -> 16
+            0x19 -> 32
+            else -> null
+        }
     }
 
     fun errorDescription(code: Int): String = when (code) {

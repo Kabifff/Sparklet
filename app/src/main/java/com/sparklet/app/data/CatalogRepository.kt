@@ -24,12 +24,13 @@ data class CatalogSyncResult(
 
 /**
  * Syncs Sparklet's constantly updated ESP32 firmware database from GitHub with
- * HTTP ETag conditional caching, and loads/verifies `.bin` firmware binaries
- * from remote HTTPS URLs, official `.zip` release bundles, or local Android URIs.
+ * HTTP ETag conditional caching, manages Field Kit offline pinned binaries, imports
+ * ESP Web Tools `manifest.json` URLs, and loads/verifies `.bin` firmware images.
  */
 class CatalogRepository(
     private val context: Context,
     private val store: SparkletLocalStore,
+    val offlineCache: OfflineFirmwareCache = OfflineFirmwareCache(context),
     private val catalogUrl: String = DEFAULT_CATALOG_URL,
 ) {
     fun loadInitialCatalog(): CatalogSyncResult {
@@ -97,13 +98,55 @@ class CatalogRepository(
         }
 
     /**
-     * Loads and verifies a single [FlashSegment] binary (supporting direct `.bin` URLs,
-     * `.zip` release bundles via `zipEntryRegex`, and local Android storage files).
+     * Downloads and parses an external ESP Web Tools `manifest.json` URL or custom Sparklet catalog URL.
+     */
+    suspend fun importManifestOrCatalogUrl(urlStr: String): List<Esp32Resource> =
+        withContext(Dispatchers.IO) {
+            val text = downloadText(urlStr.trim())
+            val imported = EspWebToolsManifestParser.parseManifestOrCatalog(text, urlStr.trim())
+            if (imported.isEmpty()) {
+                throw IOException("No ESP32 builds found in manifest at $urlStr")
+            }
+            imported
+        }
+
+    /**
+     * Downloads and saves all segments of [resource] into the Field Kit offline cache.
+     */
+    suspend fun pinResourceToFieldKit(
+        resource: Esp32Resource,
+        onSegmentProgress: (partIndex: Int, totalParts: Int, read: Long, total: Long) -> Unit = { _, _, _, _ -> },
+    ) = withContext(Dispatchers.IO) {
+        val segments = resource.resolvedSegments()
+        segments.forEachIndexed { idx, seg ->
+            val bytes = loadSegmentBytes(
+                segment = seg,
+                resourceIdForCache = null, // always fetch fresh when pinning
+                partIndexForCache = idx,
+                onProgress = { r, t -> onSegmentProgress(idx, segments.size, r, t) },
+            )
+            offlineCache.saveSegment(resource.id, idx, bytes)
+        }
+    }
+
+    /**
+     * Loads and verifies a single [FlashSegment] binary. Checks the Field Kit offline cache
+     * first when [resourceIdForCache] is provided so pinned builds flash with zero connectivity.
      */
     suspend fun loadSegmentBytes(
         segment: FlashSegment,
+        resourceIdForCache: String? = null,
+        partIndexForCache: Int = 0,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): ByteArray = withContext(Dispatchers.IO) {
+        if (resourceIdForCache != null) {
+            val cached = offlineCache.readSegment(resourceIdForCache, partIndexForCache)
+            if (cached != null) {
+                onProgress(cached.size.toLong(), cached.size.toLong())
+                return@withContext cached
+            }
+        }
+
         val rawBytes = when (segment.sourceType) {
             ResourceSourceType.REMOTE_URL -> downloadBinary(segment.sourceLocation, onProgress)
             ResourceSourceType.LOCAL_BINARY -> readLocalBinary(segment.sourceLocation, onProgress)
@@ -116,7 +159,6 @@ class CatalogRepository(
         val zipPattern = segment.zipEntryRegex.trim()
 
         if (zipPattern.isNotEmpty()) {
-            // If SHA-256 was recorded on the outer GitHub release archive, verify before extracting
             if (expectedSha.isNotEmpty()) {
                 val archiveSha = sha256Hex(rawBytes)
                 if (archiveSha != expectedSha) {
@@ -139,10 +181,10 @@ class CatalogRepository(
         rawBytes
     }
 
-    suspend fun loadFirmwareBytes(
-        resource: Esp32Resource,
-        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
-    ): ByteArray = loadSegmentBytes(resource.resolvedSegments().first(), onProgress)
+    private fun downloadText(urlStr: String): String {
+        val bytes = downloadBinary(urlStr) { _, _ -> }
+        return String(bytes, Charsets.UTF_8)
+    }
 
     private fun downloadBinary(
         urlStr: String,
@@ -212,7 +254,7 @@ class CatalogRepository(
             connectTimeout = 15_000
             readTimeout = 45_000
             instanceFollowRedirects = false
-            setRequestProperty("User-Agent", "Sparklet-Android/0.3")
+            setRequestProperty("User-Agent", "Sparklet-Android/0.4")
             setRequestProperty("Accept", "application/json, application/octet-stream, */*")
             if (!etag.isNullOrBlank()) {
                 setRequestProperty("If-None-Match", etag)

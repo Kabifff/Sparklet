@@ -7,11 +7,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.sparklet.app.ui.feedback.LocalRetroFeedback
 import com.sparklet.app.ui.main.SparkletMainScreen
 import com.sparklet.app.ui.theme.SparkletTheme
 
@@ -28,30 +30,47 @@ class MainActivity : ComponentActivity() {
             val systemDark = isSystemInDarkTheme()
             var isDarkTheme by rememberSaveable { mutableStateOf(systemDark) }
 
-            SparkletTheme(
-                darkTheme = isDarkTheme,
-                fontPreset = state.fontPreset,
-            ) {
-                SparkletMainScreen(
-                    state = state,
-                    isDarkTheme = isDarkTheme,
-                    onToggleTheme = { isDarkTheme = !isDarkTheme },
-                    onSelectFontPreset = controller::selectFontPreset,
-                    onScanUsb = controller::scanUsbDevices,
-                    onSelectBoard = controller::selectBoard,
-                    onRequestUsbPermission = controller::requestUsbPermission,
-                    onSelectBaudRate = controller::selectBaudRate,
-                    onProbeBoard = controller::probeConnectedBoard,
-                    onFlashSelected = controller::flashSelectedFirmware,
-                    onCancelFlash = controller::cancelFlash,
-                    onSyncCatalog = { controller.syncCatalog(forceRefresh = true) },
-                    onSelectResource = controller::selectResource,
-                    onAddManualResource = controller::addManualResource,
-                    onDeleteManualResource = controller::deleteManualResource,
-                    onToggleSerialMonitor = controller::toggleSerialMonitor,
-                    onResetBoard = controller::resetConnectedBoard,
-                    onClearSerialLog = controller::clearSerialLog,
-                )
+            CompositionLocalProvider(LocalRetroFeedback provides controller.feedbackEngine) {
+                SparkletTheme(
+                    darkTheme = isDarkTheme,
+                    fontPreset = state.fontPreset,
+                ) {
+                    SparkletMainScreen(
+                        state = state,
+                        isDarkTheme = isDarkTheme,
+                        onToggleTheme = { isDarkTheme = !isDarkTheme },
+                        onSelectFontPreset = controller::selectFontPreset,
+                        onSetSoundEnabled = controller::setSoundEnabled,
+                        onSetHapticsEnabled = controller::setHapticsEnabled,
+                        onScanUsb = controller::scanUsbDevices,
+                        onSelectBoard = controller::selectBoard,
+                        onRequestUsbPermission = controller::requestUsbPermission,
+                        onSelectBaudRate = controller::selectBaudRate,
+                        onSelectMonitorBaudRate = controller::selectMonitorBaudRate,
+                        onSetEraseNvsBeforeFlash = controller::setEraseNvsBeforeFlash,
+                        onSetVerifyMd5AfterFlash = controller::setVerifyMd5AfterFlash,
+                        onProbeBoard = controller::probeConnectedBoard,
+                        onEraseNvs = controller::eraseNvsPartition,
+                        onEraseFullFlash = { controller.eraseFullFlash() },
+                        onBackupFlashToUri = { uri -> controller.backupFlashToUri(uri) },
+                        onProvisionImprovWifi = controller::provisionImprovWifi,
+                        onFlashSelected = controller::flashSelectedFirmware,
+                        onCancelFlash = controller::cancelFlash,
+                        onSyncCatalog = { controller.syncCatalog(forceRefresh = true) },
+                        onImportManifestUrl = controller::importManifestUrl,
+                        onToggleFieldKitPin = controller::toggleFieldKitPin,
+                        onClearFieldKitCache = controller::clearFieldKitCache,
+                        onSelectResource = controller::selectResource,
+                        onAddManualResource = controller::addManualResource,
+                        onDeleteManualResource = controller::deleteManualResource,
+                        onToggleSerialMonitor = controller::toggleSerialMonitor,
+                        onSendSerialCommand = controller::sendSerialCommand,
+                        onExportSerialLogToUri = controller::exportSerialLogToUri,
+                        onResetBoard = controller::resetConnectedBoard,
+                        onClearSerialLog = controller::clearSerialLog,
+                        onClearFlashHistory = controller::clearFlashHistory,
+                    )
+                }
             }
         }
     }

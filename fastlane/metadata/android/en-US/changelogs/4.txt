@@ -1,0 +1,5 @@
+- Added Chip Telemetry Inspector (eFuse MAC & silicon magic), NVS Wipe, Full Flash Erase, Flash Backup (.bin dump), and hardware SPI_FLASH_MD5 verification
+- Added Improv Wi-Fi Serial provisioning right over USB-C
+- Added Field Kit offline firmware cache, ESP Web Tools manifest.json importer, auto-match chip filter, and Mission Log flash history
+- Upgraded Serial Console with selectable baud rates, command input, quick macros, ANSI/ESP-IDF log highlighting, and .txt export
+- Added optional synthesized 1950s retro chimes, tactile haptics, and F-Droid Fastlane metadata

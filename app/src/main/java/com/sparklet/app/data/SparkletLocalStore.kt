@@ -2,10 +2,12 @@
 package com.sparklet.app.data
 
 import android.content.Context
+import org.json.JSONArray
 
 /**
- * Lightweight local persistence for manually added ESP32 firmware resources,
- * cached live catalog snapshots (with HTTP ETag), and user theme preferences.
+ * Local persistence for manually added ESP32 firmware resources, cached live catalog
+ * snapshots (with HTTP ETag), Mission Log flash history, custom catalog URLs, and
+ * retro theme/sound/haptic preferences.
  */
 class SparkletLocalStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -40,10 +42,48 @@ class SparkletLocalStore(context: Context) {
         prefs.edit().putLong(KEY_CATALOG_SYNCED_MS, syncedAtMs).apply()
     }
 
+    fun loadFlashHistory(): List<FlashHistoryEntry> =
+        FlashHistoryCodec.decode(prefs.getString(KEY_FLASH_HISTORY, "") ?: "")
+
+    fun saveFlashHistory(entries: List<FlashHistoryEntry>) {
+        prefs.edit()
+            .putString(KEY_FLASH_HISTORY, FlashHistoryCodec.encode(entries))
+            .apply()
+    }
+
+    fun loadCustomCatalogUrls(): List<String> {
+        val raw = prefs.getString(KEY_CUSTOM_CATALOG_URLS, "") ?: ""
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList(arr.length()) {
+                for (i in 0 until arr.length()) add(arr.getString(i))
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveCustomCatalogUrls(urls: List<String>) {
+        val arr = JSONArray()
+        urls.distinct().forEach { arr.put(it) }
+        prefs.edit().putString(KEY_CUSTOM_CATALOG_URLS, arr.toString()).apply()
+    }
+
     fun loadFontPresetName(): String? = prefs.getString(KEY_FONT_PRESET, null)
 
     fun saveFontPresetName(name: String) {
         prefs.edit().putString(KEY_FONT_PRESET, name).apply()
+    }
+
+    fun isSoundEnabled(): Boolean = prefs.getBoolean(KEY_SOUND_ENABLED, true)
+
+    fun setSoundEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SOUND_ENABLED, enabled).apply()
+    }
+
+    fun isHapticsEnabled(): Boolean = prefs.getBoolean(KEY_HAPTICS_ENABLED, true)
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HAPTICS_ENABLED, enabled).apply()
     }
 
     companion object {
@@ -52,6 +92,10 @@ class SparkletLocalStore(context: Context) {
         private const val KEY_CACHED_CATALOG_JSON = "cached_live_catalog_json_v1"
         private const val KEY_CATALOG_ETAG = "cached_live_catalog_etag_v1"
         private const val KEY_CATALOG_SYNCED_MS = "cached_live_catalog_synced_ms_v1"
+        private const val KEY_FLASH_HISTORY = "mission_log_history_v1"
+        private const val KEY_CUSTOM_CATALOG_URLS = "custom_catalog_urls_v1"
         private const val KEY_FONT_PRESET = "selected_font_preset_v1"
+        private const val KEY_SOUND_ENABLED = "retro_sound_enabled_v1"
+        private const val KEY_HAPTICS_ENABLED = "retro_haptics_enabled_v1"
     }
 }

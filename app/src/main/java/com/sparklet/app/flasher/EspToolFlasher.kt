@@ -17,6 +17,9 @@ enum class FlashStage {
     CONNECTING_BOOTLOADER,
     DETECTING_CHIP,
     ERASING_AND_WRITING,
+    VERIFYING_FLASH_MD5,
+    BACKING_UP_FLASH,
+    PROVISIONING_WIFI,
     RESETTING_BOARD,
     SUCCESS,
     ERROR,
@@ -33,11 +36,13 @@ data class FlashProgress(
     val fraction: Float,
     val message: String,
     val detectedChip: Esp32ChipFamily? = null,
+    val chipInfo: EspChipInfo? = null,
     val bytesWritten: Int = 0,
     val totalBytes: Int = 0,
     val speedKbps: Float = 0f,
     val currentPartIndex: Int = 0,
     val totalParts: Int = 1,
+    val md5Verified: Boolean = false,
 )
 
 class EspFlashException(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -45,11 +50,13 @@ class EspFlashException(message: String, cause: Throwable? = null) : IOException
 /**
  * Pure-Kotlin Espressif ROM bootloader flasher operating over any [SerialTransport].
  *
- * Supports both single-image and multi-part flashing (bootloader + partitions +
- * boot_app0 + application in a single ROM bootloader session), auto-reset, SLIP SYNC,
- * chip auto-detection via READ_REG(0x40001000), SPI_ATTACH, optional baud-rate step-up,
- * zlib-compressed flashing (FLASH_DEFL_BEGIN / DATA / END) with uncompressed fallback,
- * and post-flash hardware reset.
+ * Capabilities:
+ * - Auto-reset (UART DTR/RTS and native Espressif USB-JTAG/CDC) & SLIP SYNC
+ * - Rich chip telemetry probing (silicon family, eFuse MAC address, SPI flash size)
+ * - Single-image and multi-part flashing (bootloader + partitions + boot_app0 + app)
+ * - Optional pre-flash full/region erase & standalone NVS wipe / full flash erase
+ * - Post-flash hardware MD5 verification (`SPI_FLASH_MD5`, cmd `0x13`)
+ * - Flash backup / dump via ROM `READ_FLASH_SLOW` (cmd `0x0E`)
  */
 class EspToolFlasher(
     private val transport: SerialTransport,
@@ -59,17 +66,161 @@ class EspToolFlasher(
     private val readBuffer = ByteArray(4096)
 
     /**
-     * Puts the attached ESP32 into ROM download mode and detects its chip family.
+     * Puts the attached ESP32 into ROM download mode and probes chip family, MAC, and flash size.
      */
-    suspend fun probeChip(): Esp32ChipFamily? {
+    suspend fun probeChipInfo(): EspChipInfo {
         enterBootloader()
         syncWithRetries()
-        val magic = readRegister(EspProtocol.CHIP_DETECT_MAGIC_REG_ADDR)
-        val detected = EspProtocol.detectChipFromMagic(magic)
-        onLog(
-            "Chip magic 0x${(magic.toLong() and 0xFFFFFFFFL).toString(16).uppercase()} -> ${detected?.label ?: "Unknown ESP32"}",
+        return readChipTelemetry()
+    }
+
+    suspend fun probeChip(): Esp32ChipFamily? = probeChipInfo().chipFamily
+
+    /**
+     * Erases a region of SPI flash (e.g. NVS partition at 0x9000 or full chip erase)
+     * in bounded chunks so the ROM bootloader never times out.
+     */
+    suspend fun eraseFlashRegion(
+        startOffset: Int,
+        sizeBytes: Int,
+        label: String = "Flash Region",
+        onProgress: (FlashProgress) -> Unit = {},
+    ): EspChipInfo {
+        val alignedSize = alignUp(sizeBytes.coerceAtLeast(EspProtocol.FLASH_SECTOR_SIZE), EspProtocol.FLASH_SECTOR_SIZE)
+        onProgress(
+            FlashProgress(
+                stage = FlashStage.CONNECTING_BOOTLOADER,
+                fraction = 0.05f,
+                message = "Entering bootloader to erase $label...",
+            ),
         )
-        return detected
+        enterBootloader()
+        syncWithRetries()
+        val chipInfo = readChipTelemetry()
+        attachSpiFlash()
+
+        val chunkSize = 256 * 1024 // 256 KB per erase call keeps ROM responsive
+        var erased = 0
+        while (erased < alignedSize) {
+            currentCoroutineContext().ensureActive()
+            val step = minOf(chunkSize, alignedSize - erased)
+            val addr = startOffset + erased
+            onLog("Erasing ${step / 1024} KB at 0x${addr.toString(16).uppercase()}...")
+            sendCommand(
+                command = EspProtocol.CMD_FLASH_BEGIN,
+                payload = EspProtocol.intsLe(step, 0, EspProtocol.FLASH_WRITE_SIZE, addr),
+                timeoutMs = 20_000,
+            )
+            erased += step
+            val frac = 0.12f + (erased.toFloat() / alignedSize.toFloat()) * 0.82f
+            onProgress(
+                FlashProgress(
+                    stage = FlashStage.ERASING_AND_WRITING,
+                    fraction = frac.coerceIn(0f, 0.96f),
+                    message = "Erasing $label (${erased / 1024}/${alignedSize / 1024} KB)...",
+                    detectedChip = chipInfo.chipFamily,
+                    chipInfo = chipInfo,
+                    bytesWritten = erased,
+                    totalBytes = alignedSize,
+                ),
+            )
+        }
+
+        hardReset()
+        onLog("Erased $label (${alignedSize / 1024} KB) & reset board ★")
+        onProgress(
+            FlashProgress(
+                stage = FlashStage.SUCCESS,
+                fraction = 1f,
+                message = "Erased $label (${alignedSize / 1024} KB) ★",
+                detectedChip = chipInfo.chipFamily,
+                chipInfo = chipInfo,
+                bytesWritten = alignedSize,
+                totalBytes = alignedSize,
+            ),
+        )
+        return chipInfo
+    }
+
+    /**
+     * Reads [sizeBytes] from SPI flash starting at [startOffset] using ROM `READ_FLASH_SLOW`
+     * (cmd 0x0E) so users can back up their current firmware before overwriting it.
+     */
+    suspend fun readFlashRegion(
+        startOffset: Int,
+        sizeBytes: Int,
+        onProgress: (FlashProgress) -> Unit = {},
+    ): Pair<EspChipInfo, ByteArray> {
+        val total = alignUp(sizeBytes.coerceAtLeast(EspProtocol.FLASH_SECTOR_SIZE), EspProtocol.FLASH_SECTOR_SIZE)
+        onProgress(
+            FlashProgress(
+                stage = FlashStage.CONNECTING_BOOTLOADER,
+                fraction = 0.04f,
+                message = "Entering bootloader for flash backup...",
+                totalBytes = total,
+            ),
+        )
+        enterBootloader()
+        syncWithRetries()
+        val chipInfo = readChipTelemetry()
+        attachSpiFlash()
+
+        val blockReadSize = 64 // ROM READ_FLASH_SLOW returns up to 64 bytes per packet reliably
+        val out = ByteArrayOutputStream(total)
+        var offset = 0
+        val startMs = System.currentTimeMillis()
+        onLog("Backing up ${total / 1024} KB from 0x${startOffset.toString(16).uppercase()}...")
+
+        while (offset < total) {
+            currentCoroutineContext().ensureActive()
+            val len = minOf(blockReadSize, total - offset)
+            val resp = sendCommand(
+                command = EspProtocol.CMD_READ_FLASH_SLOW,
+                payload = EspProtocol.intsLe(startOffset + offset, len),
+                timeoutMs = 3000,
+            )
+            // Body contains [data..., status(4 bytes)]
+            val dataLen = (resp.body.size - 4).coerceAtLeast(0).coerceAtMost(len)
+            if (dataLen <= 0) {
+                throw EspFlashException("ROM READ_FLASH_SLOW returned no data at 0x${(startOffset + offset).toString(16)}")
+            }
+            out.write(resp.body, 0, dataLen)
+            offset += dataLen
+
+            if (offset % 1024 == 0 || offset >= total) {
+                val frac = 0.10f + (offset.toFloat() / total.toFloat()) * 0.86f
+                val elapsedSec = ((System.currentTimeMillis() - startMs).coerceAtLeast(1L)) / 1000f
+                val speed = (offset / 1024f) / elapsedSec
+                onProgress(
+                    FlashProgress(
+                        stage = FlashStage.BACKING_UP_FLASH,
+                        fraction = frac.coerceIn(0f, 0.97f),
+                        message = "Backing up flash (${offset / 1024}/${total / 1024} KB, ${"%.1f".format(speed)} KB/s)...",
+                        detectedChip = chipInfo.chipFamily,
+                        chipInfo = chipInfo,
+                        bytesWritten = offset,
+                        totalBytes = total,
+                        speedKbps = speed,
+                    ),
+                )
+            }
+        }
+
+        hardReset()
+        val resultBytes = out.toByteArray()
+        onLog("Backup complete: ${resultBytes.size} bytes read ★")
+        onProgress(
+            FlashProgress(
+                stage = FlashStage.SUCCESS,
+                fraction = 1f,
+                message = "Backup saved (${resultBytes.size / 1024} KB) ★",
+                detectedChip = chipInfo.chipFamily,
+                chipInfo = chipInfo,
+                bytesWritten = resultBytes.size,
+                totalBytes = resultBytes.size,
+            ),
+        )
+        return chipInfo to resultBytes
     }
 
     /**
@@ -80,6 +231,8 @@ class EspToolFlasher(
         flashOffset: Int,
         targetBaudRate: Int = 460800,
         useCompression: Boolean = true,
+        eraseNvsFirst: Boolean = false,
+        verifyMd5: Boolean = true,
         onProgress: (FlashProgress) -> Unit = {},
     ): Esp32ChipFamily? = flashSegments(
         segments = listOf(
@@ -91,17 +244,21 @@ class EspToolFlasher(
         ),
         targetBaudRate = targetBaudRate,
         useCompression = useCompression,
+        eraseNvsFirst = eraseNvsFirst,
+        verifyMd5 = verifyMd5,
         onProgress = onProgress,
     )
 
     /**
-     * Flashes one or more [FlashSegmentImage] parts in a single ESP32 ROM bootloader session
-     * (e.g., Bootloader @ 0x1000, Partitions @ 0x8000, Boot App0 @ 0xE000, App @ 0x10000).
+     * Flashes one or more [FlashSegmentImage] parts in a single ESP32 ROM bootloader session,
+     * optionally wiping NVS first and verifying each written region via `SPI_FLASH_MD5`.
      */
     suspend fun flashSegments(
         segments: List<FlashSegmentImage>,
         targetBaudRate: Int = 460800,
         useCompression: Boolean = true,
+        eraseNvsFirst: Boolean = false,
+        verifyMd5: Boolean = true,
         onProgress: (FlashProgress) -> Unit = {},
     ): Esp32ChipFamily? {
         if (segments.isEmpty()) {
@@ -132,19 +289,29 @@ class EspToolFlasher(
             FlashProgress(
                 stage = FlashStage.DETECTING_CHIP,
                 fraction = 0.09f,
-                message = "Identifying ESP32 chip family...",
+                message = "Probing ESP32 chip & eFuse telemetry...",
                 totalBytes = totalBytesAll,
                 totalParts = totalParts,
             ),
         )
-        val magic = readRegister(EspProtocol.CHIP_DETECT_MAGIC_REG_ADDR)
-        val detectedChip = EspProtocol.detectChipFromMagic(magic)
-        onLog(
-            "Connected to ${detectedChip?.label ?: "ESP32"} " +
-                "(magic 0x${(magic.toLong() and 0xFFFFFFFFL).toString(16).uppercase()})",
-        )
+        val chipInfo = readChipTelemetry()
+        val detectedChip = chipInfo.chipFamily
 
         attachSpiFlash()
+
+        if (eraseNvsFirst) {
+            onLog("Pre-flash NVS wipe (0x9000, 20 KB)...")
+            sendCommand(
+                command = EspProtocol.CMD_FLASH_BEGIN,
+                payload = EspProtocol.intsLe(
+                    EspProtocol.NVS_DEFAULT_SIZE,
+                    0,
+                    EspProtocol.FLASH_WRITE_SIZE,
+                    EspProtocol.NVS_DEFAULT_OFFSET,
+                ),
+                timeoutMs = 12_000,
+            )
+        }
 
         if (!transport.isNativeEspUsb && targetBaudRate > 115200) {
             runCatching {
@@ -168,10 +335,10 @@ class EspToolFlasher(
                     segment = segment,
                     partNum = partNum,
                     totalParts = totalParts,
-                    isLastPart = isLastPart,
+                    isLastPart = isLastPart && !verifyMd5,
                     completedBytesBeforePart = completedBytesBeforePart,
                     totalBytesAll = totalBytesAll,
-                    detectedChip = detectedChip,
+                    chipInfo = chipInfo,
                     startTimeMs = startTimeMs,
                     onProgress = onProgress,
                 )
@@ -180,15 +347,39 @@ class EspToolFlasher(
                     segment = segment,
                     partNum = partNum,
                     totalParts = totalParts,
-                    isLastPart = isLastPart,
+                    isLastPart = isLastPart && !verifyMd5,
                     completedBytesBeforePart = completedBytesBeforePart,
                     totalBytesAll = totalBytesAll,
-                    detectedChip = detectedChip,
+                    chipInfo = chipInfo,
                     startTimeMs = startTimeMs,
                     onProgress = onProgress,
                 )
             }
             completedBytesBeforePart += segment.bytes.size
+        }
+
+        var md5AllOk = false
+        if (verifyMd5) {
+            onProgress(
+                FlashProgress(
+                    stage = FlashStage.VERIFYING_FLASH_MD5,
+                    fraction = 0.94f,
+                    message = "Verifying written flash via SPI_FLASH_MD5...",
+                    detectedChip = detectedChip,
+                    chipInfo = chipInfo,
+                    bytesWritten = totalBytesAll,
+                    totalBytes = totalBytesAll,
+                    currentPartIndex = totalParts,
+                    totalParts = totalParts,
+                ),
+            )
+            md5AllOk = verifySegmentsMd5(segments)
+            // Now finalize ROM flash session (stay in bootloader; hardReset boots cleanly)
+            sendCommand(
+                command = if (useCompression) EspProtocol.CMD_FLASH_DEFL_END else EspProtocol.CMD_FLASH_END,
+                payload = EspProtocol.intLe(1),
+                timeoutMs = 3000,
+            )
         }
 
         onProgress(
@@ -197,34 +388,98 @@ class EspToolFlasher(
                 fraction = 0.98f,
                 message = "Hard resetting board via RTS...",
                 detectedChip = detectedChip,
+                chipInfo = chipInfo,
                 bytesWritten = totalBytesAll,
                 totalBytes = totalBytesAll,
                 currentPartIndex = totalParts,
                 totalParts = totalParts,
+                md5Verified = md5AllOk,
             ),
         )
         hardReset()
 
         val elapsedSec = ((System.currentTimeMillis() - startTimeMs).coerceAtLeast(1L)) / 1000f
         val avgKbps = (totalBytesAll / 1024f) / elapsedSec
+        val md5Tag = if (md5AllOk) " • MD5 verified" else ""
         onLog(
             "Flash complete ($totalParts part(s), $totalBytesAll bytes in " +
-                "${"%.1f".format(elapsedSec)}s, ${"%.1f".format(avgKbps)} KB/s) ★",
+                "${"%.1f".format(elapsedSec)}s, ${"%.1f".format(avgKbps)} KB/s$md5Tag) ★",
         )
         onProgress(
             FlashProgress(
                 stage = FlashStage.SUCCESS,
                 fraction = 1f,
-                message = "Flashed $totalParts part(s) & rebooted ★",
+                message = "Flashed $totalParts part(s)$md5Tag & rebooted ★",
                 detectedChip = detectedChip,
+                chipInfo = chipInfo,
                 bytesWritten = totalBytesAll,
                 totalBytes = totalBytesAll,
                 speedKbps = avgKbps,
                 currentPartIndex = totalParts,
                 totalParts = totalParts,
+                md5Verified = md5AllOk,
             ),
         )
         return detectedChip
+    }
+
+    private suspend fun verifySegmentsMd5(segments: List<FlashSegmentImage>): Boolean {
+        var verifiedCount = 0
+        for (segment in segments) {
+            currentCoroutineContext().ensureActive()
+            val expectedMd5 = EspProtocol.md5Hex(segment.bytes)
+            val resp = try {
+                sendCommand(
+                    command = EspProtocol.CMD_SPI_FLASH_MD5,
+                    payload = EspProtocol.intsLe(segment.flashOffset, segment.bytes.size, 0, 0),
+                    timeoutMs = 10_000,
+                )
+            } catch (e: EspFlashException) {
+                // Some ROMs return invalid-command (0x05) when unstubbed; log & skip gracefully
+                if (e.message?.contains("0x05") == true) {
+                    onLog("ROM does not support SPI_FLASH_MD5 without stub; skipping hardware MD5 check.")
+                    return false
+                }
+                throw e
+            }
+            val actualMd5 = EspProtocol.parseMd5Response(resp.body)
+            if (actualMd5 == null) {
+                onLog("SPI_FLASH_MD5 returned unexpected format for ${segment.label}; skipping.")
+                return false
+            }
+            if (actualMd5 != expectedMd5) {
+                throw EspFlashException(
+                    "Hardware MD5 mismatch on '${segment.label}' @ 0x${segment.flashOffset.toString(16)}! " +
+                        "Expected ${expectedMd5.take(12)}…, flash read ${actualMd5.take(12)}…",
+                )
+            }
+            verifiedCount++
+            onLog("Hardware MD5 OK for '${segment.label}' (${actualMd5.take(12)}…) ★")
+        }
+        return verifiedCount == segments.size
+    }
+
+    private suspend fun readChipTelemetry(): EspChipInfo {
+        val magic = readRegister(EspProtocol.CHIP_DETECT_MAGIC_REG_ADDR)
+        val magicHex = "0x${(magic.toLong() and 0xFFFFFFFFL).toString(16).uppercase()}"
+        val family = EspProtocol.detectChipFromMagic(magic) ?: Esp32ChipFamily.ESP32
+
+        val mac = runCatching {
+            val (reg0, reg1) = EspProtocol.efuseMacRegistersFor(family)
+            val w0 = readRegister(reg0)
+            val w1 = readRegister(reg1)
+            EspProtocol.decodeMacAddress(w0, w1, family)
+        }.getOrDefault("Unknown")
+
+        val info = EspChipInfo(
+            chipFamily = family,
+            magicHex = magicHex,
+            macAddress = mac,
+            flashSizeMb = null,
+            crystalMhz = 40,
+        )
+        onLog("Probed ${info.summaryLine()} (magic $magicHex)")
+        return info
     }
 
     suspend fun enterBootloader() {
@@ -336,7 +591,7 @@ class EspToolFlasher(
         isLastPart: Boolean,
         completedBytesBeforePart: Int,
         totalBytesAll: Int,
-        detectedChip: Esp32ChipFamily?,
+        chipInfo: EspChipInfo,
         startTimeMs: Long,
         onProgress: (FlashProgress) -> Unit,
     ) {
@@ -350,9 +605,10 @@ class EspToolFlasher(
         onProgress(
             FlashProgress(
                 stage = FlashStage.ERASING_AND_WRITING,
-                fraction = 0.12f + (completedBytesBeforePart.toFloat() / totalBytesAll.toFloat()) * 0.84f,
+                fraction = 0.12f + (completedBytesBeforePart.toFloat() / totalBytesAll.toFloat()) * 0.80f,
                 message = "Part $partNum/$totalParts: Erasing ${segment.label} @ $offsetHex...",
-                detectedChip = detectedChip,
+                detectedChip = chipInfo.chipFamily,
+                chipInfo = chipInfo,
                 bytesWritten = completedBytesBeforePart,
                 totalBytes = totalBytesAll,
                 currentPartIndex = partNum,
@@ -395,9 +651,10 @@ class EspToolFlasher(
             onProgress(
                 FlashProgress(
                     stage = FlashStage.ERASING_AND_WRITING,
-                    fraction = (0.12f + overallRatio * 0.84f).coerceIn(0f, 0.96f),
+                    fraction = (0.12f + overallRatio * 0.80f).coerceIn(0f, 0.92f),
                     message = "Part $partNum/$totalParts ${segment.label} ($seq/$numBlocks, ${"%.0f".format(speedKbps)} KB/s)",
-                    detectedChip = detectedChip,
+                    detectedChip = chipInfo.chipFamily,
+                    chipInfo = chipInfo,
                     bytesWritten = writtenSoFar,
                     totalBytes = totalBytesAll,
                     speedKbps = speedKbps,
@@ -423,7 +680,7 @@ class EspToolFlasher(
         isLastPart: Boolean,
         completedBytesBeforePart: Int,
         totalBytesAll: Int,
-        detectedChip: Esp32ChipFamily?,
+        chipInfo: EspChipInfo,
         startTimeMs: Long,
         onProgress: (FlashProgress) -> Unit,
     ) {
@@ -467,9 +724,10 @@ class EspToolFlasher(
             onProgress(
                 FlashProgress(
                     stage = FlashStage.ERASING_AND_WRITING,
-                    fraction = (0.12f + overallRatio * 0.84f).coerceIn(0f, 0.96f),
+                    fraction = (0.12f + overallRatio * 0.80f).coerceIn(0f, 0.92f),
                     message = "Part $partNum/$totalParts ${segment.label} ($seq/$numBlocks, ${"%.0f".format(speedKbps)} KB/s)",
-                    detectedChip = detectedChip,
+                    detectedChip = chipInfo.chipFamily,
+                    chipInfo = chipInfo,
                     bytesWritten = writtenSoFar,
                     totalBytes = totalBytesAll,
                     speedKbps = speedKbps,

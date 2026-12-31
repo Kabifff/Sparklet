@@ -6,33 +6,30 @@
 
 ## Core Capabilities
 
-### 1. Real USB-C (OTG) ESP32 Flasher & Multi-Part Profiles
+### 1. Pro USB-C (OTG) ESP32 Flasher & Hardware Power Tools
 - Built on `usb-serial-for-android` (`3.8.1`, MIT) + a pure-Kotlin Espressif SLIP bootloader engine (`app/src/main/java/com/sparklet/app/flasher/`):
   - **Supported USB-C Bridges**: Espressif native USB-JTAG/CDC (`0x303A` — ESP32-S2/S3/C3/C6/H2), Silicon Labs `CP2102`/`CP2104`/`CP2102N` (`0x10C4`), WCH `CH340`/`CH341`/`CH9102` (`0x1A86`), and FTDI (`0x0403`).
-  - **Single-Image & Multi-Part Flashing**: Flash merged factory images (`0x0`) OR multi-part profiles (**Bootloader** + **Partitions** + **`boot_app0`** + **Application**) in a single ROM bootloader session with zlib compression (`FLASH_DEFL_BEGIN` / `DATA` / `END`), SHA-256 verification, and automatic `.zip` release extraction (used for official Meshtastic bundles).
-  - **Auto-Reset, Chip Probing & Serial Monitor**: Automatic DTR/RTS and native USB-JTAG bootloader entry, silicon magic detection (`READ_REG 0x40001000`), configurable baud rates (`115200` / `460800` / `921600`), post-flash RTS hard reset, and a live `115200 8N1` UART serial monitor.
+  - **Single-Image & Multi-Part Flashing**: Flash merged factory images (`0x0`) OR multi-part profiles (**Bootloader** + **Partitions** + **`boot_app0`** + **Application**) in one ROM bootloader session with zlib compression (`FLASH_DEFL_BEGIN` / `DATA` / `END`), SHA-256 verification, and `.zip` release extraction.
+  - **Post-Flash Hardware MD5 Verification (`SPI_FLASH_MD5`)**: Asks the ESP32 bootloader to hash written flash sectors and verifies end-to-end integrity.
+  - **Chip Telemetry Inspector**: Probes silicon family magic and reads the hardware eFuse **MAC address** (`READ_REG`).
+  - **Erase Full Flash, Wipe NVS & Backup `.bin`**: One-tap NVS wipe (`0x9000`), full SPI flash erase, optional pre-flash NVS wipe, and flash backup (`READ_FLASH_SLOW`) saved straight to Android storage.
+  - **Improv Wi-Fi Serial Provisioning**: Send 2.4 GHz Wi-Fi credentials directly over USB-C UART to freshly flashed ESPHome, WLED, or Improv-compatible firmware using the open **Improv Serial v1** protocol.
 
-### 2. Constantly Auto-Updating Firmware Database (26+ Live Builds)
-- Tracked open-source ESP32 projects in [`catalog/sources.json`](catalog/sources.json):
-  - **WLED** (`MIT`) — Complete 4-part profiles (bootloader + partitions + `boot_app0` + latest app) for ESP32, ESP32-S3, and ESP32-C3, plus ESP32-S2
-  - **MicroPython** (`MIT`) — Official builds for ESP32, ESP32-S3, ESP32-C3, and ESP32-C6
-  - **Meshtastic** (`GPL-3.0`) — Official release zip factory images for Heltec V3, LILYGO T-Deck, LILYGO T-Beam, and Heltec Wireless Tracker
-  - **ESPHome Web Ready** (`MIT`) — Official factory images for ESP32, ESP32-S3, ESP32-C3, ESP32-C6, and ESP32-S2
-  - **Tasmota32** (`GPL-3.0`) — Merged factory images for ESP32, ESP32-S3, ESP32-C3, and ESP32-C6
-  - **Bruce** (`AGPL-3.0`) & **ESP32 Marauder** (`MIT`)
-- [`.github/workflows/update-catalog.yml`](.github/workflows/update-catalog.yml) runs [`scripts/update_catalog.py`](scripts/update_catalog.py) **every 6 hours** to refresh [`catalog/firmware-catalog.json`](catalog/firmware-catalog.json).
-- Sparklet syncs `firmware-catalog.json` over HTTPS with HTTP `ETag` caching and offline fallback, and lets you add custom single-image or multi-part ESP32 profiles by hand (URL or local `.bin` files).
+### 2. Constantly Auto-Updating Firmware Database & Field Kit Mode
+- Tracked open-source ESP32 projects in [`catalog/sources.json`](catalog/sources.json) (26+ builds): **WLED** (4-part full installs), **MicroPython**, **Meshtastic** (official release zips), **ESPHome Web Ready**, **Tasmota32**, **Bruce**, and **ESP32 Marauder**.
+- [`.github/workflows/update-catalog.yml`](.github/workflows/update-catalog.yml) refreshes [`catalog/firmware-catalog.json`](catalog/firmware-catalog.json) every 6 hours automatically.
+- **Field Kit Offline Cache**: Bookmark/pin any single-image or multi-part build to store its binaries offline on your phone for zero-connectivity flashing.
+- **ESP Web Tools `manifest.json` & Custom Feed Importer**: Paste any third-party `manifest.json` URL to automatically resolve chip targets and multi-part offsets.
+- **Auto-Match Connected Board & Mission Log**: One-tap filter for the probed board chip + persistent flash/erase/backup/Improv history logbook.
 
-### 3. Automated APK Builds & Releases (GitHub Actions)
-- [`.github/workflows/build-apks.yml`](.github/workflows/build-apks.yml) runs unit tests and builds **Debug** and **Release** APKs (plus `SHA256SUMS.txt`) on **every push to `main`** and every `v*` tag:
-  - Uploads APKs as workflow artifacts on every push and PR.
-  - Updates the rolling **`latest`** GitHub Pre-Release on every push to `main`, and publishes permanent versioned Releases on `v*` tags.
-  - To enable signed Release APKs automatically, add four repository secrets in **Settings → Secrets and variables → Actions**: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`.
+### 3. Interactive Serial Console & 1950s Visual Theme (*Atomic Diner & Control Room*)
+- **Interactive UART Monitor**: Selectable monitor baud (`9600` / `74880` / `115200` / `460800`), live command input, one-tap quick macros (`Status 0`, `Restart 1`, `help()`, `AT+GMR`, `Ctrl+C`, `Ctrl+D`), ANSI escape stripping + ESP-IDF severity color highlighting, RTS reset, and `.txt` log export.
+- **1950s Dusty Retro-Futuristic Theme**: **Daylight Diner** (light) and **Control Room** (dark) dusty palettes, **Atomic Ray-Rocket Crest** emblem, four offline-bundled display fonts (**Righteous**, **Space Grotesk**, **Syne**, **Classic Sans**), and optional synthesized space-age chimes & tactile haptics.
 
-### 4. 1950s Retro-Futuristic Visual Theme (*Atomic Diner & Control Room*)
-- Warm dusty pigment palette across **Daylight Diner** (light) and **Control Room** (dark) modes.
-- Custom 1950s **Atomic Ray-Rocket Crest** adaptive launcher icon & Compose emblem (`SparkletRocketEmblem`).
-- Four live-switchable display fonts bundled offline in `app/src/main/res/font/`: **Righteous**, **Space Grotesk**, **Syne**, and **Classic Sans**.
+### 4. Automated APK Builds, Releases & F-Droid Metadata
+- [`.github/workflows/build-apks.yml`](.github/workflows/build-apks.yml) tests, builds, checksums (`SHA256SUMS.txt`), and publishes Debug & Release APKs on every push to `main` (rolling `latest` pre-release) and on `v*` tags.
+- Includes complete **F-Droid / IzzyOnDroid** metadata under [`fastlane/metadata/android/en-US/`](fastlane/metadata/android/en-US/).
+- For automatic signed Release APKs, configure repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`.
 
 ---
 
@@ -48,6 +45,4 @@ python3 scripts/update_catalog.py
 
 ## License
 
-Sparklet is free software: you can redistribute it and/or modify it under the terms of the **GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version** (`GPL-3.0-or-later`).
-
-See [`LICENSE`](LICENSE) for the full GPL v3.0 license text and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for compatible MIT, Apache 2.0, and SIL OFL 1.1 notices.
+Sparklet is free software licensed under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`). See [`LICENSE`](LICENSE) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

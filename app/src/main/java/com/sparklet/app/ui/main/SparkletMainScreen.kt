@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.sparklet.app.ui.main
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,7 +25,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.LightMode
@@ -50,13 +54,17 @@ import androidx.compose.ui.unit.dp
 import com.sparklet.app.SparkletUiState
 import com.sparklet.app.data.Esp32ChipFamily
 import com.sparklet.app.data.Esp32Resource
+import com.sparklet.app.data.FlashHistoryEntry
 import com.sparklet.app.data.ResourceOrigin
 import com.sparklet.app.data.ResourceSourceType
+import com.sparklet.app.flasher.EspChipInfo
 import com.sparklet.app.flasher.FlashStage
 import com.sparklet.app.ui.components.AddEsp32ResourceDialog
 import com.sparklet.app.ui.components.AtomicSectionHeader
 import com.sparklet.app.ui.components.AtomicStarburst
 import com.sparklet.app.ui.components.DustyTagPill
+import com.sparklet.app.ui.components.ImportManifestDialog
+import com.sparklet.app.ui.components.ImprovWifiDialog
 import com.sparklet.app.ui.components.OscilloscopeFlashMeter
 import com.sparklet.app.ui.components.RetroPanelCard
 import com.sparklet.app.ui.components.RetroPushButton
@@ -65,14 +73,33 @@ import com.sparklet.app.ui.components.StatusJewelLamp
 import com.sparklet.app.ui.theme.SparkletFontPreset
 import com.sparklet.app.ui.theme.SparkletTheme
 import com.sparklet.app.usb.ConnectedUsbBoard
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private enum class SparkletTab(val label: String) {
     DECK("Flash Deck"),
     CATALOG("Catalog"),
-    CONSOLE("Serial & Theme"),
+    CONSOLE("Serial & Lab"),
 }
 
-private val SupportedBaudRates = listOf(115200, 460800, 921600)
+private val SupportedFlashBaudRates = listOf(115200, 460800, 921600)
+private val SupportedMonitorBaudRates = listOf(9600, 74880, 115200, 460800)
+
+private data class SerialMacro(
+    val label: String,
+    val command: String,
+    val appendNewline: Boolean = true,
+)
+
+private val DefaultSerialMacros = listOf(
+    SerialMacro("Status 0", "Status 0"),
+    SerialMacro("Restart 1", "Restart 1"),
+    SerialMacro("help()", "help()"),
+    SerialMacro("AT+GMR", "AT+GMR"),
+    SerialMacro("Ctrl+C", "\u0003", appendNewline = false),
+    SerialMacro("Ctrl+D", "\u0004", appendNewline = false),
+)
 
 @Composable
 fun SparkletMainScreen(
@@ -80,26 +107,55 @@ fun SparkletMainScreen(
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
     onSelectFontPreset: (SparkletFontPreset) -> Unit,
+    onSetSoundEnabled: (Boolean) -> Unit,
+    onSetHapticsEnabled: (Boolean) -> Unit,
     onScanUsb: () -> Unit,
     onSelectBoard: (Int) -> Unit,
     onRequestUsbPermission: (ConnectedUsbBoard) -> Unit,
     onSelectBaudRate: (Int) -> Unit,
+    onSelectMonitorBaudRate: (Int) -> Unit,
+    onSetEraseNvsBeforeFlash: (Boolean) -> Unit,
+    onSetVerifyMd5AfterFlash: (Boolean) -> Unit,
     onProbeBoard: () -> Unit,
+    onEraseNvs: () -> Unit,
+    onEraseFullFlash: () -> Unit,
+    onBackupFlashToUri: (Uri) -> Unit,
+    onProvisionImprovWifi: (ssid: String, password: String) -> Unit,
     onFlashSelected: () -> Unit,
     onCancelFlash: () -> Unit,
     onSyncCatalog: () -> Unit,
+    onImportManifestUrl: (String) -> Unit,
+    onToggleFieldKitPin: (Esp32Resource) -> Unit,
+    onClearFieldKitCache: () -> Unit,
     onSelectResource: (String) -> Unit,
     onAddManualResource: (Esp32Resource) -> Unit,
     onDeleteManualResource: (String) -> Unit,
     onToggleSerialMonitor: () -> Unit,
+    onSendSerialCommand: (command: String, appendNewline: Boolean) -> Unit,
+    onExportSerialLogToUri: (Uri) -> Unit,
     onResetBoard: () -> Unit,
     onClearSerialLog: () -> Unit,
+    onClearFlashHistory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var selectedTab by remember { mutableStateOf(SparkletTab.DECK) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var showImprovDialog by remember { mutableStateOf(false) }
+    var showImportManifestDialog by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf("ALL") }
+
+    val backupDocumentCreator = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri: Uri? ->
+        if (uri != null) onBackupFlashToUri(uri)
+    }
+
+    val logExportCreator = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri: Uri? ->
+        if (uri != null) onExportSerialLogToUri(uri)
+    }
 
     val colors = SparkletTheme.colors
 
@@ -113,10 +169,39 @@ fun SparkletMainScreen(
         )
     }
 
-    val filteredResources = remember(state.catalogResources, state.manualResources, searchQuery, activeFilter) {
+    if (showImprovDialog) {
+        ImprovWifiDialog(
+            onDismiss = { showImprovDialog = false },
+            onProvision = { ssid, pass ->
+                showImprovDialog = false
+                onProvisionImprovWifi(ssid, pass)
+            },
+        )
+    }
+
+    if (showImportManifestDialog) {
+        ImportManifestDialog(
+            onDismiss = { showImportManifestDialog = false },
+            onImport = { url ->
+                showImportManifestDialog = false
+                onImportManifestUrl(url)
+            },
+        )
+    }
+
+    val filteredResources = remember(
+        state.catalogResources,
+        state.manualResources,
+        state.pinnedFieldKitIds,
+        state.detectedChip,
+        searchQuery,
+        activeFilter,
+    ) {
         state.allResources.filter { res ->
             val matchesFilter = when (activeFilter) {
                 "ALL" -> true
+                "MATCH_BOARD" -> state.detectedChip == null || res.chip == state.detectedChip
+                "FIELD_KIT" -> res.id in state.pinnedFieldKitIds
                 "MANUAL" -> res.origin == ResourceOrigin.MANUAL
                 else -> res.chip.label.equals(activeFilter, ignoreCase = true)
             }
@@ -125,7 +210,8 @@ fun SparkletMainScreen(
                 res.name.contains(q, ignoreCase = true) ||
                 res.summary.contains(q, ignoreCase = true) ||
                 res.category.contains(q, ignoreCase = true) ||
-                res.chip.label.contains(q, ignoreCase = true)
+                res.chip.label.contains(q, ignoreCase = true) ||
+                res.license.contains(q, ignoreCase = true)
             matchesFilter && matchesQuery
         }
     }
@@ -158,7 +244,7 @@ fun SparkletMainScreen(
                 SparkletTab.DECK -> {
                     item {
                         AtomicSectionHeader(
-                            title = "USB-C OTG Hardware Link",
+                            title = "USB-C OTG Hardware & Power Tools",
                             starColor = colors.seafoam,
                         )
                     }
@@ -166,6 +252,7 @@ fun SparkletMainScreen(
                         UsbHardwarePanel(
                             boards = state.connectedBoards,
                             selectedBoard = state.selectedBoard,
+                            chipInfo = state.chipInfo,
                             detectedChip = state.detectedChip,
                             baudRate = state.targetBaudRate,
                             isFlashing = state.isFlashing,
@@ -174,6 +261,13 @@ fun SparkletMainScreen(
                             onRequestPermission = onRequestUsbPermission,
                             onSelectBaudRate = onSelectBaudRate,
                             onProbeBoard = onProbeBoard,
+                            onEraseNvs = onEraseNvs,
+                            onEraseFullFlash = onEraseFullFlash,
+                            onStartBackup = {
+                                val chipTag = (state.detectedChip?.label ?: "esp32").lowercase()
+                                backupDocumentCreator.launch("sparklet-backup-$chipTag.bin")
+                            },
+                            onOpenImprovWifi = { showImprovDialog = true },
                         )
                     }
                     item {
@@ -187,6 +281,8 @@ fun SparkletMainScreen(
                             selectedBoard = state.selectedBoard,
                             selectedResource = state.selectedResource,
                             state = state,
+                            onSetEraseNvsBeforeFlash = onSetEraseNvsBeforeFlash,
+                            onSetVerifyMd5AfterFlash = onSetVerifyMd5AfterFlash,
                             onFlash = onFlashSelected,
                             onCancel = onCancelFlash,
                             onOpenCatalog = { selectedTab = SparkletTab.CATALOG },
@@ -214,9 +310,13 @@ fun SparkletMainScreen(
                         CatalogHeaderBar(
                             status = state.catalogStatus,
                             generatedAt = state.catalogGeneratedAt,
-                            isSyncing = state.isSyncingCatalog,
+                            isSyncing = state.isSyncingCatalog || state.isImportingManifest,
+                            fieldKitCount = state.pinnedFieldKitIds.size,
+                            fieldKitBytes = state.fieldKitBytes,
                             onSync = onSyncCatalog,
                             onAddByHand = { showAddDialog = true },
+                            onImportManifest = { showImportManifestDialog = true },
+                            onClearFieldKit = onClearFieldKitCache,
                         )
                     }
                     item {
@@ -225,6 +325,7 @@ fun SparkletMainScreen(
                             onQueryChange = { searchQuery = it },
                             activeFilter = activeFilter,
                             onFilterChange = { activeFilter = it },
+                            detectedChip = state.detectedChip,
                         )
                     }
                     if (filteredResources.isEmpty()) {
@@ -237,7 +338,7 @@ fun SparkletMainScreen(
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Clear your filter or add a custom firmware URL / local .bin file by hand.",
+                                    text = "Clear your filter, import an ESP Web Tools manifest.json, or add a custom build by hand.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -256,6 +357,10 @@ fun SparkletMainScreen(
                                 resource = resource,
                                 accentColor = accent,
                                 selected = resource.id == state.selectedResource?.id,
+                                matchesConnectedBoard = state.detectedChip != null && resource.chip == state.detectedChip,
+                                isPinnedOffline = resource.id in state.pinnedFieldKitIds,
+                                isPinning = state.pinningResourceId == resource.id,
+                                onTogglePin = { onToggleFieldKitPin(resource) },
                                 onClick = {
                                     onSelectResource(resource.id)
                                     selectedTab = SparkletTab.DECK
@@ -273,25 +378,52 @@ fun SparkletMainScreen(
                 SparkletTab.CONSOLE -> {
                     item {
                         AtomicSectionHeader(
-                            title = "Live USB-C Serial Monitor",
+                            title = "Interactive USB-C Serial Console",
                             starColor = colors.periwinkle,
                         )
                     }
                     item {
                         SerialMonitorPanel(
                             selectedBoard = state.selectedBoard,
+                            monitorBaudRate = state.monitorBaudRate,
                             isMonitoring = state.isMonitoringSerial,
                             isFlashing = state.isFlashing,
                             lines = state.serialLines,
+                            onSelectMonitorBaud = onSelectMonitorBaudRate,
                             onToggleMonitor = onToggleSerialMonitor,
+                            onSendCommand = onSendSerialCommand,
+                            onExportLog = {
+                                val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                                logExportCreator.launch("sparklet-serial-$stamp.txt")
+                            },
                             onResetBoard = onResetBoard,
                             onClear = onClearSerialLog,
                         )
                     }
                     item {
                         AtomicSectionHeader(
-                            title = "Retro Display Font Switcher",
+                            title = "Mission Log (Flash History)",
+                            starColor = colors.sage,
+                        )
+                    }
+                    item {
+                        MissionLogPanel(
+                            entries = state.flashHistory,
+                            onClear = onClearFlashHistory,
+                        )
+                    }
+                    item {
+                        AtomicSectionHeader(
+                            title = "Retro Feedback & Display Fonts",
                             starColor = colors.coral,
+                        )
+                    }
+                    item {
+                        RetroPreferencesPanel(
+                            soundEnabled = state.soundEnabled,
+                            hapticsEnabled = state.hapticsEnabled,
+                            onSetSoundEnabled = onSetSoundEnabled,
+                            onSetHapticsEnabled = onSetHapticsEnabled,
                         )
                     }
                     item {
@@ -437,6 +569,7 @@ private fun RetroTabStrip(
 private fun UsbHardwarePanel(
     boards: List<ConnectedUsbBoard>,
     selectedBoard: ConnectedUsbBoard?,
+    chipInfo: EspChipInfo?,
     detectedChip: Esp32ChipFamily?,
     baudRate: Int,
     isFlashing: Boolean,
@@ -445,6 +578,10 @@ private fun UsbHardwarePanel(
     onRequestPermission: (ConnectedUsbBoard) -> Unit,
     onSelectBaudRate: (Int) -> Unit,
     onProbeBoard: () -> Unit,
+    onEraseNvs: () -> Unit,
+    onEraseFullFlash: () -> Unit,
+    onStartBackup: () -> Unit,
+    onOpenImprovWifi: () -> Unit,
 ) {
     val colors = SparkletTheme.colors
     val telemetry = SparkletTheme.telemetry
@@ -543,9 +680,26 @@ private fun UsbHardwarePanel(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
+            if (chipInfo != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .border(1.2.dp, colors.panelBorder, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = chipInfo.summaryLine(),
+                        style = telemetry.hexCaption,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Baud rate selector strip
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -557,7 +711,7 @@ private fun UsbHardwarePanel(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SupportedBaudRates.forEach { rate ->
+                    SupportedFlashBaudRates.forEach { rate ->
                         val active = rate == baudRate
                         val shape = RoundedCornerShape(50)
                         Box(
@@ -593,7 +747,7 @@ private fun UsbHardwarePanel(
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     RetroPushButton(
                         label = "Probe Chip",
@@ -604,12 +758,47 @@ private fun UsbHardwarePanel(
                         modifier = Modifier.weight(1f),
                     )
                     RetroPushButton(
-                        label = "Rescan",
-                        onClick = onScanUsb,
+                        label = "Improv Wi-Fi",
+                        onClick = onOpenImprovWifi,
                         enabled = !isFlashing,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(0.8f),
+                        containerColor = colors.seafoam,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Pro hardware power tools strip
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MiniPowerToolChip(
+                        label = "Wipe NVS",
+                        accent = colors.marigold,
+                        enabled = !isFlashing,
+                        onClick = onEraseNvs,
+                    )
+                    MiniPowerToolChip(
+                        label = "Erase All",
+                        accent = colors.terracotta,
+                        enabled = !isFlashing,
+                        onClick = onEraseFullFlash,
+                    )
+                    MiniPowerToolChip(
+                        label = "Backup .bin",
+                        accent = colors.plum,
+                        enabled = !isFlashing,
+                        onClick = onStartBackup,
+                    )
+                    MiniPowerToolChip(
+                        label = "Rescan USB",
+                        accent = colors.chromeRim,
+                        enabled = !isFlashing,
+                        onClick = onScanUsb,
                     )
                 }
             }
@@ -618,10 +807,37 @@ private fun UsbHardwarePanel(
 }
 
 @Composable
+private fun MiniPowerToolChip(
+    label: String,
+    accent: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = SparkletTheme.colors
+    val shape = RoundedCornerShape(50)
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(accent.copy(alpha = if (colors.isDark) 0.24f else 0.16f))
+            .border(1.3.dp, if (enabled) accent else colors.chromeRim, shape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Text(
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
 private fun FlashDeckPanel(
     selectedBoard: ConnectedUsbBoard?,
     selectedResource: Esp32Resource?,
     state: SparkletUiState,
+    onSetEraseNvsBeforeFlash: (Boolean) -> Unit,
+    onSetVerifyMd5AfterFlash: (Boolean) -> Unit,
     onFlash: () -> Unit,
     onCancel: () -> Unit,
     onOpenCatalog: () -> Unit,
@@ -659,6 +875,8 @@ private fun FlashDeckPanel(
             return@RetroPanelCard
         }
 
+        val isOfflineCached = selectedResource.id in state.pinnedFieldKitIds
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -675,7 +893,11 @@ private fun FlashDeckPanel(
 
         Spacer(modifier = Modifier.height(4.dp))
         val sizePart = selectedResource.formattedSize().let { if (it.isNotEmpty()) " • $it" else "" }
-        val srcLabel = if (selectedResource.sourceType == ResourceSourceType.LOCAL_BINARY) "LOCAL .BIN" else "HTTPS"
+        val srcLabel = when {
+            isOfflineCached -> "FIELD KIT OFFLINE ★"
+            selectedResource.sourceType == ResourceSourceType.LOCAL_BINARY -> "LOCAL .BIN"
+            else -> "HTTPS"
+        }
         val licensePart = selectedResource.license.takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""
         Text(
             text = "${selectedResource.version}$sizePart • $srcLabel$licensePart",
@@ -696,9 +918,34 @@ private fun FlashDeckPanel(
         if (state.detectedChip != null && state.detectedChip != selectedResource.chip) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Note: Connected board probed as ${state.detectedChip.label}, but selected firmware targets ${selectedResource.chip.label}.",
+                text = "Note: Connected board probed as ${state.detectedChip.label}, while selected firmware targets ${selectedResource.chip.label}.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.terracotta,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Flash safety toggles: Wipe NVS first + Verify MD5
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RetroToggleChip(
+                label = "Wipe NVS First",
+                checked = state.eraseNvsBeforeFlash,
+                accentColor = colors.marigold,
+                enabled = !state.isFlashing,
+                onToggle = { onSetEraseNvsBeforeFlash(!state.eraseNvsBeforeFlash) },
+                modifier = Modifier.weight(1f),
+            )
+            RetroToggleChip(
+                label = "Verify Flash MD5",
+                checked = state.verifyMd5AfterFlash,
+                accentColor = colors.sage,
+                enabled = !state.isFlashing,
+                onToggle = { onSetVerifyMd5AfterFlash(!state.verifyMd5AfterFlash) },
+                modifier = Modifier.weight(1f),
             )
         }
 
@@ -734,7 +981,7 @@ private fun FlashDeckPanel(
         Spacer(modifier = Modifier.height(14.dp))
         if (state.isFlashing) {
             RetroPushButton(
-                label = "Cancel Flash",
+                label = "Cancel Operation",
                 onClick = onCancel,
                 containerColor = colors.terracotta,
                 contentColor = MaterialTheme.colorScheme.onError,
@@ -778,6 +1025,49 @@ private fun FlashDeckPanel(
 }
 
 @Composable
+private fun RetroToggleChip(
+    label: String,
+    checked: Boolean,
+    accentColor: Color,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = SparkletTheme.colors
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(
+                if (checked) accentColor.copy(alpha = if (colors.isDark) 0.28f else 0.22f)
+                else MaterialTheme.colorScheme.surfaceContainer,
+            )
+            .border(
+                width = 1.3.dp,
+                color = if (checked) accentColor else colors.panelBorder.copy(alpha = 0.5f),
+                shape = shape,
+            )
+            .clickable(enabled = enabled, onClick = onToggle)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = if (checked) "★" else "○",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (checked) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
 private fun RecentTelemetryStrip(
     lines: List<String>,
     onOpenConsole: () -> Unit,
@@ -793,14 +1083,14 @@ private fun RecentTelemetryStrip(
                 Text(
                     text = line,
                     style = telemetry.hexCaption,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = severityColor(line),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "TAP FOR FULL SERIAL MONITOR →",
+                text = "TAP FOR INTERACTIVE SERIAL CONSOLE & MISSION LOG →",
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.seafoam,
             )
@@ -813,10 +1103,21 @@ private fun CatalogHeaderBar(
     status: String,
     generatedAt: String,
     isSyncing: Boolean,
+    fieldKitCount: Int,
+    fieldKitBytes: Long,
     onSync: () -> Unit,
     onAddByHand: () -> Unit,
+    onImportManifest: () -> Unit,
+    onClearFieldKit: () -> Unit,
 ) {
     val colors = SparkletTheme.colors
+    val fieldKitLabel = if (fieldKitBytes > 0L) {
+        val mb = fieldKitBytes / (1024f * 1024f)
+        "Field Kit: $fieldKitCount pinned (${"%.1f".format(mb)} MB)"
+    } else {
+        "Field Kit: Tap bookmark on any build for offline flashing"
+    }
+
     RetroPanelCard(accentColor = colors.marigold, contentPadding = PaddingValues(14.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -845,13 +1146,34 @@ private fun CatalogHeaderBar(
                 )
             }
         }
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = fieldKitLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.plum,
+                modifier = Modifier.weight(1f),
+            )
+            if (fieldKitCount > 0) {
+                Text(
+                    text = "CLEAR",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.terracotta,
+                    modifier = Modifier.clickable(onClick = onClearFieldKit),
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             RetroPushButton(
-                label = if (isSyncing) "Syncing..." else "Sync Live DB",
+                label = if (isSyncing) "Syncing..." else "Sync DB",
                 onClick = onSync,
                 enabled = !isSyncing,
                 containerColor = colors.seafoam,
@@ -859,13 +1181,22 @@ private fun CatalogHeaderBar(
                 modifier = Modifier.weight(1f),
             )
             RetroPushButton(
-                label = "+ Add by Hand",
+                label = "+ By Hand",
                 onClick = onAddByHand,
                 containerColor = colors.coral,
                 contentColor = MaterialTheme.colorScheme.onSecondary,
                 modifier = Modifier.weight(1f),
             )
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        RetroPushButton(
+            label = "Import ESP Web Tools manifest.json",
+            onClick = onImportManifest,
+            enabled = !isSyncing,
+            containerColor = colors.plum,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -875,9 +1206,22 @@ private fun CatalogSearchAndFilters(
     onQueryChange: (String) -> Unit,
     activeFilter: String,
     onFilterChange: (String) -> Unit,
+    detectedChip: Esp32ChipFamily?,
 ) {
     val colors = SparkletTheme.colors
-    val filters = listOf("ALL", "MANUAL", "ESP32", "ESP32-S3", "ESP32-C3", "ESP32-C6", "ESP32-S2")
+    val filters = buildList {
+        add("ALL" to "ALL")
+        if (detectedChip != null) {
+            add("MATCH_BOARD" to "★ MATCH ${detectedChip.label}")
+        }
+        add("FIELD_KIT" to "FIELD KIT")
+        add("MANUAL" to "MANUAL")
+        add("ESP32" to "ESP32")
+        add("ESP32-S3" to "ESP32-S3")
+        add("ESP32-C3" to "ESP32-C3")
+        add("ESP32-C6" to "ESP32-C6")
+        add("ESP32-S2" to "ESP32-S2")
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
@@ -890,7 +1234,7 @@ private fun CatalogSearchAndFilters(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             },
-            placeholder = { Text("Search WLED, Tasmota, Bruce, Marauder...") },
+            placeholder = { Text("Search WLED, MicroPython, Meshtastic, ESPHome...") },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
@@ -908,21 +1252,24 @@ private fun CatalogSearchAndFilters(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            filters.forEach { filter ->
-                val selected = filter == activeFilter
+            filters.forEach { (key, label) ->
+                val selected = key == activeFilter
                 val shape = RoundedCornerShape(50)
+                val pillBg = when {
+                    selected -> colors.seafoam
+                    key == "MATCH_BOARD" -> colors.sage.copy(alpha = 0.25f)
+                    else -> MaterialTheme.colorScheme.surfaceContainer
+                }
                 Box(
                     modifier = Modifier
                         .clip(shape)
-                        .background(
-                            if (selected) colors.seafoam else MaterialTheme.colorScheme.surfaceContainer,
-                        )
+                        .background(pillBg)
                         .border(1.3.dp, colors.panelBorder, shape)
-                        .clickable { onFilterChange(filter) }
+                        .clickable { onFilterChange(key) }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     Text(
-                        text = filter,
+                        text = label,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                     )
@@ -937,6 +1284,10 @@ private fun FirmwareCatalogCard(
     resource: Esp32Resource,
     accentColor: Color,
     selected: Boolean,
+    matchesConnectedBoard: Boolean,
+    isPinnedOffline: Boolean,
+    isPinning: Boolean,
+    onTogglePin: () -> Unit,
     onClick: () -> Unit,
     onDelete: (() -> Unit)?,
 ) {
@@ -958,17 +1309,20 @@ private fun FirmwareCatalogCard(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = if (resource.isMultiPart) {
-                        "${resource.version} • ${resource.resolvedSegments().size} parts"
-                    } else {
-                        "${resource.version} • ${resource.flashOffset}"
-                    },
-                    style = SparkletTheme.telemetry.hexCaption,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                IconButton(
+                    onClick = onTogglePin,
+                    enabled = !isPinning,
+                    modifier = Modifier.size(30.dp),
+                ) {
+                    Icon(
+                        imageVector = if (isPinnedOffline) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        contentDescription = if (isPinnedOffline) "Remove from Field Kit cache" else "Pin to Field Kit offline cache",
+                        tint = if (isPinnedOffline) colors.plum else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
                 if (onDelete != null) {
                     IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
                         Icon(
@@ -981,31 +1335,23 @@ private fun FirmwareCatalogCard(
                 }
             }
         }
+        Text(
+            text = if (resource.isMultiPart) {
+                "${resource.version} • ${resource.resolvedSegments().size} parts (${resource.offsetSummary()})"
+            } else {
+                "${resource.version} • ${resource.flashOffset}"
+            },
+            style = SparkletTheme.telemetry.hexCaption,
+            color = if (resource.isMultiPart) colors.plum else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Spacer(modifier = Modifier.height(5.dp))
         Text(
             text = resource.summary,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (resource.isMultiPart) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "PARTS: ${resource.offsetSummary()}",
-                style = SparkletTheme.telemetry.hexCaption,
-                color = colors.plum,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        } else if (resource.origin == ResourceOrigin.MANUAL) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = resource.sourceLocation,
-                style = SparkletTheme.telemetry.hexCaption,
-                color = colors.seafoam,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
         Spacer(modifier = Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1019,6 +1365,14 @@ private fun FirmwareCatalogCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 DustyTagPill(text = resource.chip.label, accentColor = accentColor)
+                if (matchesConnectedBoard) {
+                    DustyTagPill(text = "Matches Board", accentColor = colors.sage)
+                }
+                if (isPinnedOffline) {
+                    DustyTagPill(text = "Field Kit ★", accentColor = colors.plum)
+                } else if (isPinning) {
+                    DustyTagPill(text = "Caching...", accentColor = colors.marigold)
+                }
                 if (resource.isMultiPart) {
                     DustyTagPill(text = "${resource.resolvedSegments().size} Parts", accentColor = colors.plum)
                 }
@@ -1042,15 +1396,20 @@ private fun FirmwareCatalogCard(
 @Composable
 private fun SerialMonitorPanel(
     selectedBoard: ConnectedUsbBoard?,
+    monitorBaudRate: Int,
     isMonitoring: Boolean,
     isFlashing: Boolean,
     lines: List<String>,
+    onSelectMonitorBaud: (Int) -> Unit,
     onToggleMonitor: () -> Unit,
+    onSendCommand: (String, Boolean) -> Unit,
+    onExportLog: () -> Unit,
     onResetBoard: () -> Unit,
     onClear: () -> Unit,
 ) {
     val colors = SparkletTheme.colors
     val telemetry = SparkletTheme.telemetry
+    var commandInput by remember { mutableStateOf("") }
 
     RetroPanelCard(accentColor = colors.periwinkle) {
         Row(
@@ -1060,7 +1419,7 @@ private fun SerialMonitorPanel(
         ) {
             StatusJewelLamp(
                 color = if (isMonitoring) colors.sage else colors.chromeRim,
-                label = if (isMonitoring) "UART Live @ 115200" else "Monitor Standby",
+                label = if (isMonitoring) "UART Live @ $monitorBaudRate" else "Monitor Standby",
                 pulsing = isMonitoring,
             )
             Text(
@@ -1070,22 +1429,58 @@ private fun SerialMonitorPanel(
             )
         }
 
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Monitor baud selector
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "BAUD:",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SupportedMonitorBaudRates.forEach { rate ->
+                val active = rate == monitorBaudRate
+                val shape = RoundedCornerShape(50)
+                Box(
+                    modifier = Modifier
+                        .clip(shape)
+                        .background(if (active) colors.periwinkle else MaterialTheme.colorScheme.surfaceContainer)
+                        .border(1.2.dp, colors.panelBorder, shape)
+                        .clickable { onSelectMonitorBaud(rate) }
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = "$rate",
+                        style = telemetry.hexCaption,
+                        color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(10.dp))
 
+        // ANSI-cleaned & ESP-IDF severity-colored console window
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(210.dp)
+                .height(220.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .border(1.4.dp, colors.panelBorder, RoundedCornerShape(12.dp))
                 .padding(10.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                val visible = lines.takeLast(12)
+                val visible = lines.takeLast(13)
                 if (visible.isEmpty()) {
                     Text(
-                        text = "Serial console idle. Connect an ESP32 over USB-C and tap Start Monitor.",
+                        text = "Serial console idle. Connect an ESP32 over USB-C and tap Start UART.",
                         style = telemetry.hexCaption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1094,12 +1489,68 @@ private fun SerialMonitorPanel(
                         Text(
                             text = line,
                             style = telemetry.hexCaption,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = severityColor(line),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Interactive command input row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                value = commandInput,
+                onValueChange = { commandInput = it },
+                placeholder = { Text("Send UART command (AT, REPL, Tasmota...)") },
+                singleLine = true,
+                textStyle = telemetry.hexCaption,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = colors.seafoam,
+                    unfocusedBorderColor = colors.panelBorder,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+                modifier = Modifier.weight(1f),
+            )
+            RetroPushButton(
+                label = "Send",
+                onClick = {
+                    if (commandInput.isNotEmpty()) {
+                        onSendCommand(commandInput, true)
+                        commandInput = ""
+                    }
+                },
+                enabled = isMonitoring && commandInput.isNotEmpty(),
+                containerColor = colors.seafoam,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // One-tap quick macros
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            DefaultSerialMacros.forEach { macro ->
+                MiniPowerToolChip(
+                    label = macro.label,
+                    accent = colors.periwinkle,
+                    enabled = isMonitoring,
+                    onClick = { onSendCommand(macro.command, macro.appendNewline) },
+                )
             }
         }
 
@@ -1122,16 +1573,172 @@ private fun SerialMonitorPanel(
                 enabled = selectedBoard != null && selectedBoard.hasPermission && !isFlashing,
                 containerColor = colors.marigold,
                 contentColor = MaterialTheme.colorScheme.onTertiary,
-                modifier = Modifier.weight(0.8f),
+                modifier = Modifier.weight(0.75f),
             )
             RetroPushButton(
-                label = "Clear",
-                onClick = onClear,
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(0.7f),
+                label = "Export",
+                onClick = onExportLog,
+                enabled = lines.isNotEmpty(),
+                containerColor = colors.plum,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.weight(0.75f),
             )
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        RetroPushButton(
+            label = "Clear Console",
+            onClick = onClear,
+            enabled = lines.isNotEmpty(),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun MissionLogPanel(
+    entries: List<FlashHistoryEntry>,
+    onClear: () -> Unit,
+) {
+    val colors = SparkletTheme.colors
+    val telemetry = SparkletTheme.telemetry
+    val fmt = remember { SimpleDateFormat("MMM d HH:mm", Locale.US) }
+
+    RetroPanelCard(accentColor = colors.sage) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "${entries.size} Logged Mission${if (entries.size == 1) "" else "s"}",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (entries.isNotEmpty()) {
+                Text(
+                    text = "CLEAR LOG",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.terracotta,
+                    modifier = Modifier.clickable(onClick = onClear),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        if (entries.isEmpty()) {
+            Text(
+                text = "Your past USB-C flashes, erases, backups, and Improv Wi-Fi sessions will be logged here with board MAC & MD5 verification status.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                entries.take(8).forEach { entry ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .border(1.2.dp, colors.panelBorder, RoundedCornerShape(12.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "${if (entry.success) "★" else "✕"} ${entry.action}: ${entry.firmwareName}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (entry.success) MaterialTheme.colorScheme.onSurface else colors.terracotta,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = fmt.format(Date(entry.timestampMs)),
+                                style = telemetry.hexCaption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            text = "${entry.chipLabel} • MAC ${entry.macAddress}" +
+                                (if (entry.md5Verified) " • MD5 OK" else ""),
+                            style = telemetry.hexCaption,
+                            color = colors.seafoam,
+                        )
+                        if (entry.detail.isNotBlank()) {
+                            Text(
+                                text = entry.detail,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RetroPreferencesPanel(
+    soundEnabled: Boolean,
+    hapticsEnabled: Boolean,
+    onSetSoundEnabled: (Boolean) -> Unit,
+    onSetHapticsEnabled: (Boolean) -> Unit,
+) {
+    val colors = SparkletTheme.colors
+    RetroPanelCard(accentColor = colors.marigold) {
+        Text(
+            text = "1950s Console Feedback",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Synthesized bakelite clicks, space-age completion chime, and tactile button haptics.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RetroToggleChip(
+                label = if (soundEnabled) "Space Chimes ON" else "Sound Muted",
+                checked = soundEnabled,
+                accentColor = colors.seafoam,
+                enabled = true,
+                onToggle = { onSetSoundEnabled(!soundEnabled) },
+                modifier = Modifier.weight(1f),
+            )
+            RetroToggleChip(
+                label = if (hapticsEnabled) "Tactile Haptics ON" else "Haptics OFF",
+                checked = hapticsEnabled,
+                accentColor = colors.coral,
+                enabled = true,
+                onToggle = { onSetHapticsEnabled(!hapticsEnabled) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun severityColor(line: String): Color {
+    val colors = SparkletTheme.colors
+    return when (SerialLogFormatter.classify(line)) {
+        SerialLogSeverity.ERROR -> colors.terracotta
+        SerialLogSeverity.WARN -> colors.marigold
+        SerialLogSeverity.INFO -> colors.sage
+        SerialLogSeverity.DEBUG -> colors.periwinkle
+        SerialLogSeverity.DEFAULT -> MaterialTheme.colorScheme.onSurface
     }
 }
 

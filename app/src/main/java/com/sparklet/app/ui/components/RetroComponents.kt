@@ -315,6 +315,7 @@ fun RetroPushButton(
     enabled: Boolean = true,
 ) {
     val colors = SparkletTheme.colors
+    val feedback = com.sparklet.app.ui.feedback.LocalRetroFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressOffset by animateDpAsState(
@@ -346,7 +347,10 @@ fun RetroPushButton(
                     interactionSource = interactionSource,
                     indication = null,
                     enabled = enabled,
-                    onClick = onClick,
+                    onClick = {
+                        feedback?.onButtonPress()
+                        onClick()
+                    },
                 )
                 .padding(horizontal = 20.dp),
             contentAlignment = Alignment.Center,
