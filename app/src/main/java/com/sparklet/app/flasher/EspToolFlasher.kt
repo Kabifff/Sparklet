@@ -68,13 +68,98 @@ class EspToolFlasher(
     /**
      * Puts the attached ESP32 into ROM download mode and probes chip family, MAC, and flash size.
      */
-    suspend fun probeChipInfo(): EspChipInfo {
-        enterBootloader()
-        syncWithRetries()
+    suspend fun probeChipInfo(manualBootMode: Boolean = false): EspChipInfo {
+        enterBootloader(manualBootMode)
+        syncWithRetries(maxAttempts = if (manualBootMode) 25 else 10)
         return readChipTelemetry()
     }
 
-    suspend fun probeChip(): Esp32ChipFamily? = probeChipInfo().chipFamily
+    suspend fun probeChip(manualBootMode: Boolean = false): Esp32ChipFamily? =
+        probeChipInfo(manualBootMode).chipFamily
+
+    /**
+     * Reads the binary partition table at `0x8000` (4 KB) directly off the connected ESP32.
+     */
+    suspend fun readPartitionTable(
+        manualBootMode: Boolean = false,
+        onProgress: (FlashProgress) -> Unit = {},
+    ): Pair<EspChipInfo, EspPartitionTable> {
+        val (info, bytes) = readFlashRegion(
+            startOffset = PartitionTableParser.PARTITION_TABLE_OFFSET,
+            sizeBytes = PartitionTableParser.PARTITION_TABLE_READ_SIZE,
+            manualBootMode = manualBootMode,
+            onProgress = onProgress,
+        )
+        val assumedBytes = (info.flashSizeMb ?: 4) * 1024 * 1024
+        val table = PartitionTableParser.parse(bytes, assumedFlashSizeBytes = assumedBytes)
+        onLog("Parsed ${table.entries.size} partition(s) from 0x8000 ★")
+        return info to table
+    }
+
+    /**
+     * Uploads an Espressif RAM flasher stub (`MEM_BEGIN` -> `MEM_DATA` -> `MEM_END`)
+     * and awaits the stub's `"OHAI"` SLIP greeting packet.
+     */
+    suspend fun uploadRamStub(stub: EspRamStub) {
+        onLog(
+            "Uploading RAM flasher stub (entry 0x${(stub.entryAddress.toLong() and 0xFFFFFFFFL).toString(16).uppercase()})...",
+        )
+        uploadRamSection("text", stub.textStart, stub.textBytes)
+        if (stub.dataBytes.isNotEmpty()) {
+            uploadRamSection("data", stub.dataStart, stub.dataBytes)
+        }
+        // MEM_END: [execute_flag=0 (0 = execute entry), entry_address]
+        sendCommand(
+            command = EspProtocol.CMD_MEM_END,
+            payload = EspProtocol.intsLe(0, stub.entryAddress),
+            timeoutMs = 2000,
+        )
+        // Await stub's "OHAI" SLIP banner
+        val deadline = System.currentTimeMillis() + 3000
+        while (System.currentTimeMillis() < deadline) {
+            currentCoroutineContext().ensureActive()
+            val n = transport.read(readBuffer, timeoutMs = 250)
+            if (n > 0) {
+                for (frame in frameReader.feed(readBuffer, n)) {
+                    if (String(frame, Charsets.US_ASCII) == "OHAI") {
+                        onLog("RAM flasher stub running (OHAI) ★")
+                        return
+                    }
+                }
+            }
+        }
+        throw EspFlashException("RAM stub did not send OHAI greeting after MEM_END.")
+    }
+
+    private suspend fun uploadRamSection(name: String, startAddress: Int, bytes: ByteArray) {
+        val blockSize = EspProtocol.RAM_BLOCK_SIZE
+        val numBlocks = (bytes.size + blockSize - 1) / blockSize
+        sendCommand(
+            command = EspProtocol.CMD_MEM_BEGIN,
+            payload = EspProtocol.intsLe(bytes.size, numBlocks, blockSize, startAddress),
+            timeoutMs = 3000,
+        )
+        var seq = 0
+        var offset = 0
+        while (offset < bytes.size) {
+            currentCoroutineContext().ensureActive()
+            val len = minOf(blockSize, bytes.size - offset)
+            val chunk = bytes.copyOfRange(offset, offset + len)
+            val header = EspProtocol.intsLe(len, seq, 0, 0)
+            val payload = ByteArray(header.size + chunk.size)
+            System.arraycopy(header, 0, payload, 0, header.size)
+            System.arraycopy(chunk, 0, payload, header.size, chunk.size)
+            sendCommand(
+                command = EspProtocol.CMD_MEM_DATA,
+                payload = payload,
+                checksum = EspProtocol.checksum(chunk),
+                timeoutMs = 3000,
+            )
+            offset += len
+            seq++
+        }
+        onLog("Uploaded stub .$name (${bytes.size} B, $numBlocks block(s))")
+    }
 
     /**
      * Erases a region of SPI flash (e.g. NVS partition at 0x9000 or full chip erase)
@@ -84,6 +169,7 @@ class EspToolFlasher(
         startOffset: Int,
         sizeBytes: Int,
         label: String = "Flash Region",
+        manualBootMode: Boolean = false,
         onProgress: (FlashProgress) -> Unit = {},
     ): EspChipInfo {
         val alignedSize = alignUp(sizeBytes.coerceAtLeast(EspProtocol.FLASH_SECTOR_SIZE), EspProtocol.FLASH_SECTOR_SIZE)
@@ -91,11 +177,11 @@ class EspToolFlasher(
             FlashProgress(
                 stage = FlashStage.CONNECTING_BOOTLOADER,
                 fraction = 0.05f,
-                message = "Entering bootloader to erase $label...",
+                message = if (manualBootMode) "Hold BOOT + tap RESET to erase $label..." else "Entering bootloader to erase $label...",
             ),
         )
-        enterBootloader()
-        syncWithRetries()
+        enterBootloader(manualBootMode)
+        syncWithRetries(maxAttempts = if (manualBootMode) 25 else 10)
         val chipInfo = readChipTelemetry()
         attachSpiFlash()
 
@@ -144,11 +230,12 @@ class EspToolFlasher(
 
     /**
      * Reads [sizeBytes] from SPI flash starting at [startOffset] using ROM `READ_FLASH_SLOW`
-     * (cmd 0x0E) so users can back up their current firmware before overwriting it.
+     * (cmd 0x0E) so users can back up their current firmware or inspect partitions.
      */
     suspend fun readFlashRegion(
         startOffset: Int,
         sizeBytes: Int,
+        manualBootMode: Boolean = false,
         onProgress: (FlashProgress) -> Unit = {},
     ): Pair<EspChipInfo, ByteArray> {
         val total = alignUp(sizeBytes.coerceAtLeast(EspProtocol.FLASH_SECTOR_SIZE), EspProtocol.FLASH_SECTOR_SIZE)
@@ -156,12 +243,12 @@ class EspToolFlasher(
             FlashProgress(
                 stage = FlashStage.CONNECTING_BOOTLOADER,
                 fraction = 0.04f,
-                message = "Entering bootloader for flash backup...",
+                message = if (manualBootMode) "Hold BOOT + tap RESET for flash read..." else "Entering bootloader for flash read...",
                 totalBytes = total,
             ),
         )
-        enterBootloader()
-        syncWithRetries()
+        enterBootloader(manualBootMode)
+        syncWithRetries(maxAttempts = if (manualBootMode) 25 else 10)
         val chipInfo = readChipTelemetry()
         attachSpiFlash()
 
@@ -169,7 +256,7 @@ class EspToolFlasher(
         val out = ByteArrayOutputStream(total)
         var offset = 0
         val startMs = System.currentTimeMillis()
-        onLog("Backing up ${total / 1024} KB from 0x${startOffset.toString(16).uppercase()}...")
+        onLog("Reading ${total / 1024} KB from 0x${startOffset.toString(16).uppercase()}...")
 
         while (offset < total) {
             currentCoroutineContext().ensureActive()
@@ -179,7 +266,6 @@ class EspToolFlasher(
                 payload = EspProtocol.intsLe(startOffset + offset, len),
                 timeoutMs = 3000,
             )
-            // Body contains [data..., status(4 bytes)]
             val dataLen = (resp.body.size - 4).coerceAtLeast(0).coerceAtMost(len)
             if (dataLen <= 0) {
                 throw EspFlashException("ROM READ_FLASH_SLOW returned no data at 0x${(startOffset + offset).toString(16)}")
@@ -195,7 +281,7 @@ class EspToolFlasher(
                     FlashProgress(
                         stage = FlashStage.BACKING_UP_FLASH,
                         fraction = frac.coerceIn(0f, 0.97f),
-                        message = "Backing up flash (${offset / 1024}/${total / 1024} KB, ${"%.1f".format(speed)} KB/s)...",
+                        message = "Reading flash (${offset / 1024}/${total / 1024} KB, ${"%.1f".format(speed)} KB/s)...",
                         detectedChip = chipInfo.chipFamily,
                         chipInfo = chipInfo,
                         bytesWritten = offset,
@@ -208,12 +294,12 @@ class EspToolFlasher(
 
         hardReset()
         val resultBytes = out.toByteArray()
-        onLog("Backup complete: ${resultBytes.size} bytes read ★")
+        onLog("Flash read complete: ${resultBytes.size} bytes ★")
         onProgress(
             FlashProgress(
                 stage = FlashStage.SUCCESS,
                 fraction = 1f,
-                message = "Backup saved (${resultBytes.size / 1024} KB) ★",
+                message = "Read complete (${resultBytes.size / 1024} KB) ★",
                 detectedChip = chipInfo.chipFamily,
                 chipInfo = chipInfo,
                 bytesWritten = resultBytes.size,
@@ -233,6 +319,8 @@ class EspToolFlasher(
         useCompression: Boolean = true,
         eraseNvsFirst: Boolean = false,
         verifyMd5: Boolean = true,
+        manualBootMode: Boolean = false,
+        ramStub: EspRamStub? = null,
         onProgress: (FlashProgress) -> Unit = {},
     ): Esp32ChipFamily? = flashSegments(
         segments = listOf(
@@ -246,12 +334,15 @@ class EspToolFlasher(
         useCompression = useCompression,
         eraseNvsFirst = eraseNvsFirst,
         verifyMd5 = verifyMd5,
+        manualBootMode = manualBootMode,
+        ramStub = ramStub,
         onProgress = onProgress,
     )
 
     /**
      * Flashes one or more [FlashSegmentImage] parts in a single ESP32 ROM bootloader session,
-     * optionally wiping NVS first and verifying each written region via `SPI_FLASH_MD5`.
+     * checking for address overlaps first, optionally uploading a RAM flasher stub, wiping NVS,
+     * and verifying each written region via `SPI_FLASH_MD5`.
      */
     suspend fun flashSegments(
         segments: List<FlashSegmentImage>,
@@ -259,6 +350,8 @@ class EspToolFlasher(
         useCompression: Boolean = true,
         eraseNvsFirst: Boolean = false,
         verifyMd5: Boolean = true,
+        manualBootMode: Boolean = false,
+        ramStub: EspRamStub? = null,
         onProgress: (FlashProgress) -> Unit = {},
     ): Esp32ChipFamily? {
         if (segments.isEmpty()) {
@@ -269,6 +362,10 @@ class EspToolFlasher(
                 throw EspFlashException("Segment '${seg.label}' is empty (0 bytes).")
             }
         }
+        val overlaps = EspBinaryAnalyzer.detectSegmentOverlaps(segments)
+        if (overlaps.isNotEmpty()) {
+            throw EspFlashException(overlaps.first().message())
+        }
 
         val totalBytesAll = segments.sumOf { it.bytes.size }.coerceAtLeast(1)
         val totalParts = segments.size
@@ -277,13 +374,13 @@ class EspToolFlasher(
             FlashProgress(
                 stage = FlashStage.CONNECTING_BOOTLOADER,
                 fraction = 0.04f,
-                message = "Entering ESP32 ROM bootloader...",
+                message = if (manualBootMode) "Manual Boot Mode: hold BOOT + tap RESET..." else "Entering ESP32 ROM bootloader...",
                 totalBytes = totalBytesAll,
                 totalParts = totalParts,
             ),
         )
-        enterBootloader()
-        syncWithRetries()
+        enterBootloader(manualBootMode)
+        syncWithRetries(maxAttempts = if (manualBootMode) 25 else 10)
 
         onProgress(
             FlashProgress(
@@ -297,7 +394,11 @@ class EspToolFlasher(
         val chipInfo = readChipTelemetry()
         val detectedChip = chipInfo.chipFamily
 
-        attachSpiFlash()
+        if (ramStub != null) {
+            uploadRamStub(ramStub)
+        } else {
+            attachSpiFlash()
+        }
 
         if (eraseNvsFirst) {
             onLog("Pre-flash NVS wipe (0x9000, 20 KB)...")
@@ -482,10 +583,15 @@ class EspToolFlasher(
         return info
     }
 
-    suspend fun enterBootloader() {
+    suspend fun enterBootloader(manualBootMode: Boolean = false) {
         transport.setBaudRate(115200)
         transport.purgeInput()
         frameReader.reset()
+
+        if (manualBootMode) {
+            onLog("Manual Boot Mode active — skipping DTR/RTS auto-reset; waiting for ROM SYNC...")
+            return
+        }
 
         if (transport.isNativeEspUsb) {
             onLog("Triggering native USB-JTAG/CDC download mode...")

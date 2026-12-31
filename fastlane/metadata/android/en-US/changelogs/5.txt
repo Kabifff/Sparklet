@@ -1,0 +1,7 @@
+v0.5.0 — Partition Map, CRT Oscilloscope, Wi-Fi OTA & Workshop Sharing:
+• Visual Partition Table Inspector & Flash Memory Map: read the live 0x8000 partition table from any connected ESP32, view a dusty retro color bar map, and dump or wipe individual partitions
+• Firmware .bin Binary Analyzer & Pre-Flash Address Overlap Guard: inspect 0xE9 headers & ESP-IDF app metadata (project, version, compile date, IDF version) and block overlapping multi-part flash ranges before touching flash
+• Retro 1950s CRT Serial Oscilloscope Plotter: parse Arduino Serial Plotter / UART telemetry streams into up to 6 live waveforms with Text, CRT Scope, and Split views
+• Wireless Wi-Fi OTA Updates + mDNS Discovery: flash over local Wi-Fi using ArduinoOTA (UDP/MD5/TCP) or WLED/Tasmota HTTP multipart OTA with automatic mDNS discovery
+• Expanded Espressif Silicon & OTG Reliability: added ESP32-C2, ESP32-C5, ESP32-C61, ESP32-P4, and ESP8266 detection, Manual Boot Mode toggle, RAM Flasher Stub JSON loader, Custom Offset/Size Flash Backup dialog, and Keep-Screen-On lock
+• Workshop Profile Sharing: generate scannable offline QR codes, share sparklet://profile?data=... deep links, and import/export sparklet-profile.json files

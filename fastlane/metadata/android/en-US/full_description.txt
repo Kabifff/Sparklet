@@ -1,19 +1,20 @@
-Sparklet is a free, open-source (GPL-3.0-or-later) 1950s retro-futuristic Android app for connecting to ESP32 boards over USB-C (OTG) and flashing firmware directly from a constantly auto-updated database — or from your own local .bin files and multi-part profiles.
+Sparklet is a free, open-source (GPL-3.0-or-later) 1950s retro-futuristic Android app for connecting to ESP32 and ESP8266 boards over USB-C (OTG) or local Wi-Fi OTA and flashing firmware directly from a constantly auto-updated database — or from your own local .bin files and multi-part profiles.
 
-Hardware & Flashing Power Tools:
-• Direct USB-C OTG flashing for ESP32, ESP32-S2, ESP32-S3, ESP32-C3, ESP32-C6, and ESP32-H2 (native Espressif USB-JTAG/CDC, Silicon Labs CP210x, WCH CH340/CH9102, and FTDI)
-• Single-image and multi-part profiles (Bootloader + Partitions + boot_app0 + Application) in one ROM bootloader session with zlib compression
-• Chip Telemetry Inspector reading silicon family and eFuse MAC address
-• Post-flash hardware MD5 verification (SPI_FLASH_MD5)
-• One-tap NVS Wipe, Full SPI Flash Erase, and Flash Backup (.bin dump)
-• Built-in Improv Wi-Fi Serial provisioning for ESPHome, WLED, and Improv-ready firmware
+Hardware, Flashing & Partition Power Tools:
+• Direct USB-C OTG flashing for ESP32, ESP32-S2, ESP32-S3, ESP32-C2, ESP32-C3, ESP32-C5, ESP32-C6, ESP32-C61, ESP32-H2, ESP32-P4, and ESP8266 (native Espressif USB-JTAG/CDC, Silicon Labs CP210x, WCH CH340/CH9102, and FTDI)
+• Single-image and multi-part profiles (Bootloader + Partitions + boot_app0 + Application) in one ROM bootloader session with zlib compression, RAM flasher stub JSON support, and pre-flash address overlap guard
+• Visual Partition Table Inspector & Flash Memory Map: read live 0x8000 partition tables with per-partition Dump .bin and Wipe actions
+• Firmware .bin Binary Analyzer reading 0xE9 headers and ESP-IDF app metadata (project, version, compile date, IDF version)
+• Chip Telemetry Inspector (silicon family + eFuse MAC), post-flash hardware SPI_FLASH_MD5 verification, Manual Boot Mode for quirky OTG adapters, Custom Offset/Size Flash Backup, Keep-Screen-On lock, and Improv Wi-Fi Serial provisioning
+
+Wireless Wi-Fi OTA & Workshop Sharing:
+• Local Wi-Fi OTA via ArduinoOTA (UDP/MD5/TCP) and WLED (/update) or Tasmota (/u2) HTTP multipart upload with mDNS discovery
+• Share and import flash profiles via offline scannable QR codes, sparklet://profile deep links, and sparklet-profile.json files
 
 Live Firmware Database & Field Kit Mode:
 • Auto-updated catalog of WLED (4-part installs), MicroPython, Meshtastic, ESPHome, Tasmota32, Bruce, and ESP32 Marauder builds
-• Field Kit offline cache to pin builds locally for zero-signal field flashing
-• Import any third-party ESP Web Tools manifest.json URL or add custom builds by hand
-• Auto-match filter for the probed connected board + Mission Log flash history
+• Field Kit offline cache, ESP Web Tools manifest.json importer, connected board auto-match filter, and Mission Log history
 
-Interactive Serial Console & 1950s Visual Theme:
-• Live UART monitor (9600 / 74880 / 115200 / 460800) with command input, quick macros, ANSI/ESP-IDF log color highlighting, and .txt export
+Interactive Serial Console, CRT Oscilloscope & 1950s Theme:
+• Live UART monitor (9600 / 74880 / 115200 / 460800) with command input, quick macros, ANSI/ESP-IDF log highlighting, .txt export, and a 6-channel retro 1950s CRT Serial Oscilloscope Plotter (Text / CRT Scope / Split views)
 • Daylight Diner (light) and Control Room (dark) dusty 1950s palettes, four offline-bundled retro display fonts, and optional synthesized space-age chimes & tactile haptics

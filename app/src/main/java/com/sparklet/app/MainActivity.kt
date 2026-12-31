@@ -3,11 +3,13 @@ package com.sparklet.app
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,11 +26,25 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         controller = SparkletController(applicationContext)
+        handleIncomingIntent(intent)
 
         setContent {
             val state by controller.uiState.collectAsState()
             val systemDark = isSystemInDarkTheme()
             var isDarkTheme by rememberSaveable { mutableStateOf(systemDark) }
+
+            // Keep screen awake during active USB-C flashing, flash backups, Wi-Fi OTA, and UART monitoring
+            val keepAwake = state.isFlashing || state.isMonitoringSerial
+            DisposableEffect(keepAwake) {
+                if (keepAwake) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+                onDispose {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
 
             CompositionLocalProvider(LocalRetroFeedback provides controller.feedbackEngine) {
                 SparkletTheme(
@@ -42,6 +58,7 @@ class MainActivity : ComponentActivity() {
                         onSelectFontPreset = controller::selectFontPreset,
                         onSetSoundEnabled = controller::setSoundEnabled,
                         onSetHapticsEnabled = controller::setHapticsEnabled,
+                        onSetManualBootMode = controller::setManualBootMode,
                         onScanUsb = controller::scanUsbDevices,
                         onSelectBoard = controller::selectBoard,
                         onRequestUsbPermission = controller::requestUsbPermission,
@@ -50,10 +67,22 @@ class MainActivity : ComponentActivity() {
                         onSetEraseNvsBeforeFlash = controller::setEraseNvsBeforeFlash,
                         onSetVerifyMd5AfterFlash = controller::setVerifyMd5AfterFlash,
                         onProbeBoard = controller::probeConnectedBoard,
+                        onReadPartitionTable = controller::readPartitionTable,
+                        onErasePartition = controller::erasePartition,
                         onEraseNvs = controller::eraseNvsPartition,
                         onEraseFullFlash = { controller.eraseFullFlash() },
-                        onBackupFlashToUri = { uri -> controller.backupFlashToUri(uri) },
+                        onBackupFlashToUri = controller::backupFlashToUri,
+                        onLoadRamStubFromUri = controller::loadRamStubFromUri,
+                        onClearRamStub = controller::clearRamStub,
+                        onInspectSelectedBinary = controller::inspectSelectedBinary,
+                        onDismissBinaryInfo = controller::dismissBinaryInfo,
                         onProvisionImprovWifi = controller::provisionImprovWifi,
+                        onStartMdnsScan = controller::startMdnsOtaScan,
+                        onStopMdnsScan = controller::stopMdnsOtaScan,
+                        onStartWifiOta = controller::uploadSelectedViaWifiOta,
+                        onExportProfileJsonToUri = controller::exportProfileJsonToUri,
+                        onImportProfileFromUri = controller::importSharedProfileFromUri,
+                        onSystemShareText = ::launchShareSheet,
                         onFlashSelected = controller::flashSelectedFirmware,
                         onCancelFlash = controller::cancelFlash,
                         onSyncCatalog = { controller.syncCatalog(forceRefresh = true) },
@@ -68,6 +97,7 @@ class MainActivity : ComponentActivity() {
                         onExportSerialLogToUri = controller::exportSerialLogToUri,
                         onResetBoard = controller::resetConnectedBoard,
                         onClearSerialLog = controller::clearSerialLog,
+                        onClearPlotter = controller::clearPlotter,
                         onClearFlashHistory = controller::clearFlashHistory,
                     )
                 }
@@ -82,6 +112,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        handleIncomingIntent(intent)
         controller.scanUsbDevices()
     }
 
@@ -93,5 +124,21 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         controller.destroy()
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        val data = intent?.dataString ?: return
+        if (data.startsWith("sparklet://profile", ignoreCase = true)) {
+            controller.importSharedProfile(data)
+        }
+    }
+
+    private fun launchShareSheet(text: String) {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Sparklet ESP32 Flash Profile")
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        startActivity(Intent.createChooser(sendIntent, "Share Sparklet ESP32 Profile"))
     }
 }

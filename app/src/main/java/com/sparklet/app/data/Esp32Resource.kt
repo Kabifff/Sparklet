@@ -12,9 +12,14 @@ enum class Esp32ChipFamily(
     ESP32("ESP32", "0x1000"),
     ESP32_S2("ESP32-S2", "0x1000"),
     ESP32_S3("ESP32-S3", "0x0"),
+    ESP32_C2("ESP32-C2", "0x0"),
     ESP32_C3("ESP32-C3", "0x0"),
+    ESP32_C5("ESP32-C5", "0x2000"),
     ESP32_C6("ESP32-C6", "0x0"),
+    ESP32_C61("ESP32-C61", "0x0"),
     ESP32_H2("ESP32-H2", "0x0"),
+    ESP32_P4("ESP32-P4", "0x2000"),
+    ESP8266("ESP8266", "0x0"),
     ;
 
     companion object {

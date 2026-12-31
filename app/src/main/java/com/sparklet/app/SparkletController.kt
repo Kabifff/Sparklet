@@ -7,16 +7,28 @@ import com.sparklet.app.data.CatalogRepository
 import com.sparklet.app.data.Esp32ChipFamily
 import com.sparklet.app.data.Esp32Resource
 import com.sparklet.app.data.FlashHistoryEntry
+import com.sparklet.app.data.ProfileShareCodec
 import com.sparklet.app.data.SparkletLocalStore
+import com.sparklet.app.flasher.EspBinaryAnalyzer
+import com.sparklet.app.flasher.EspBinaryInfo
 import com.sparklet.app.flasher.EspChipInfo
+import com.sparklet.app.flasher.EspPartitionEntry
+import com.sparklet.app.flasher.EspPartitionTable
 import com.sparklet.app.flasher.EspProtocol
+import com.sparklet.app.flasher.EspRamStub
+import com.sparklet.app.flasher.EspStubParser
 import com.sparklet.app.flasher.EspToolFlasher
 import com.sparklet.app.flasher.FlashProgress
 import com.sparklet.app.flasher.FlashSegmentImage
 import com.sparklet.app.flasher.FlashStage
 import com.sparklet.app.flasher.ImprovSerialProvisioner
+import com.sparklet.app.ota.DiscoveredOtaDevice
+import com.sparklet.app.ota.OtaMdnsDiscovery
+import com.sparklet.app.ota.OtaProtocolType
+import com.sparklet.app.ota.WiFiOtaClient
 import com.sparklet.app.ui.feedback.RetroFeedbackEngine
 import com.sparklet.app.ui.main.SerialLogFormatter
+import com.sparklet.app.ui.main.SerialPlotterParser
 import com.sparklet.app.ui.theme.SparkletFontPreset
 import com.sparklet.app.usb.AndroidUsbSerialTransport
 import com.sparklet.app.usb.ConnectedUsbBoard
@@ -45,10 +57,18 @@ data class SparkletUiState(
     val selectedBoardId: Int? = null,
     val detectedChip: Esp32ChipFamily? = null,
     val chipInfo: EspChipInfo? = null,
+    val partitionTable: EspPartitionTable? = null,
     val targetBaudRate: Int = 460800,
     val monitorBaudRate: Int = 115200,
+    val manualBootMode: Boolean = false,
     val eraseNvsBeforeFlash: Boolean = false,
     val verifyMd5AfterFlash: Boolean = true,
+    val loadedRamStubLabel: String? = null,
+    val inspectedBinaryTitle: String? = null,
+    val inspectedBinaryInfo: EspBinaryInfo? = null,
+    val isInspectingBinary: Boolean = false,
+    val discoveredOtaDevices: List<DiscoveredOtaDevice> = emptyList(),
+    val isScanningMdns: Boolean = false,
     val catalogResources: List<Esp32Resource> = emptyList(),
     val manualResources: List<Esp32Resource> = emptyList(),
     val pinnedFieldKitIds: Set<String> = emptySet(),
@@ -62,11 +82,12 @@ data class SparkletUiState(
     val flashProgress: FlashProgress = FlashProgress(
         stage = FlashStage.IDLE,
         fraction = 0f,
-        message = "Ready to flash over USB-C",
+        message = "Ready to flash over USB-C or Wi-Fi OTA",
     ),
     val isFlashing: Boolean = false,
     val isMonitoringSerial: Boolean = false,
     val serialLines: List<String> = emptyList(),
+    val plotterChannels: Map<String, List<Float>> = emptyMap(),
     val flashHistory: List<FlashHistoryEntry> = emptyList(),
 ) {
     val allResources: List<Esp32Resource>
@@ -82,10 +103,10 @@ data class SparkletUiState(
 }
 
 /**
- * Coordinates Android USB-C host state, live firmware database syncing, Field Kit offline
- * binary caching, ESP Web Tools manifest imports, multi-part ESP32 SLIP flashing, flash
- * erase/backup, Improv Wi-Fi serial provisioning, interactive UART monitoring, Mission Log
- * history, and 1950s retro tactile feedback.
+ * Coordinates Android USB-C host state, live firmware database syncing, Field Kit cache,
+ * ESP Web Tools manifest imports, multi-part ESP32 SLIP flashing with RAM stub & overlap guard,
+ * Visual Partition Table inspection, .bin Binary Analyzer, Wireless Wi-Fi OTA (ArduinoOTA & HTTP),
+ * Improv Wi-Fi Serial provisioning, 1950s CRT Serial Plotter, QR Profile Sharing, and Mission Log.
  */
 class SparkletController(context: Context) {
     private val appContext = context.applicationContext
@@ -94,6 +115,7 @@ class SparkletController(context: Context) {
     private val store = SparkletLocalStore(appContext)
     private val catalogRepo = CatalogRepository(appContext, store)
     private val usbManager = UsbEsp32Manager(appContext, onLog = ::appendLog)
+    private val mdnsDiscovery = OtaMdnsDiscovery(appContext, onLog = ::appendLog)
 
     val feedbackEngine = RetroFeedbackEngine(
         context = appContext,
@@ -106,6 +128,8 @@ class SparkletController(context: Context) {
 
     private var flashJob: Job? = null
     private var monitorJob: Job? = null
+    private var loadedRamStub: EspRamStub? = null
+
     @Volatile
     private var activeMonitorTransport: AndroidUsbSerialTransport? = null
 
@@ -133,7 +157,7 @@ class SparkletController(context: Context) {
             flashHistory = history,
         )
 
-        appendLog("Sparklet v0.4 USB-C Host & Live Firmware Engine ready ★")
+        appendLog("Sparklet v0.5 USB-C Flasher, Partition Lab & Wi-Fi OTA Engine ready ★")
 
         scope.launch {
             usbManager.connectedBoards.collect { boards ->
@@ -146,8 +170,19 @@ class SparkletController(context: Context) {
                         selectedBoardId = keptId,
                         detectedChip = if (cleared) null else state.detectedChip,
                         chipInfo = if (cleared) null else state.chipInfo,
+                        partitionTable = if (cleared) null else state.partitionTable,
                     )
                 }
+            }
+        }
+        scope.launch {
+            mdnsDiscovery.devices.collect { devs ->
+                _uiState.update { it.copy(discoveredOtaDevices = devs) }
+            }
+        }
+        scope.launch {
+            mdnsDiscovery.isScanning.collect { scanning ->
+                _uiState.update { it.copy(isScanningMdns = scanning) }
             }
         }
     }
@@ -159,6 +194,7 @@ class SparkletController(context: Context) {
 
     fun stop() {
         stopSerialMonitor()
+        mdnsDiscovery.stopScan()
         usbManager.stopListening()
     }
 
@@ -185,6 +221,14 @@ class SparkletController(context: Context) {
         _uiState.update { it.copy(hapticsEnabled = enabled) }
     }
 
+    fun setManualBootMode(enabled: Boolean) {
+        _uiState.update { it.copy(manualBootMode = enabled) }
+        appendLog(
+            if (enabled) "Manual Boot Mode ON (DTR/RTS auto-reset disabled)."
+            else "Auto-Reset Boot Mode ON (DTR/RTS automatic).",
+        )
+    }
+
     fun setEraseNvsBeforeFlash(enabled: Boolean) {
         _uiState.update { it.copy(eraseNvsBeforeFlash = enabled) }
     }
@@ -205,7 +249,9 @@ class SparkletController(context: Context) {
     }
 
     fun selectBoard(deviceId: Int) {
-        _uiState.update { it.copy(selectedBoardId = deviceId, detectedChip = null, chipInfo = null) }
+        _uiState.update {
+            it.copy(selectedBoardId = deviceId, detectedChip = null, chipInfo = null, partitionTable = null)
+        }
     }
 
     fun requestUsbPermission(board: ConnectedUsbBoard) {
@@ -240,7 +286,7 @@ class SparkletController(context: Context) {
                 selectedResourceId = resource.id,
             )
         }
-        appendLog("Added manual resource: ${resource.name} (${resource.chip.label} • ${resource.offsetSummary()})")
+        appendLog("Added resource: ${resource.name} (${resource.chip.label} • ${resource.offsetSummary()})")
     }
 
     fun deleteManualResource(resourceId: String) {
@@ -262,6 +308,314 @@ class SparkletController(context: Context) {
             )
         }
         appendLog("Removed custom ESP32 resource.")
+    }
+
+    /**
+     * Imports a shared `sparklet://profile?data=...` deep link or `sparklet-profile.json` string.
+     */
+    fun importSharedProfile(rawLinkOrJson: String) {
+        runCatching {
+            ProfileShareCodec.decodeFromDeepLinkOrJson(rawLinkOrJson)
+        }.onSuccess { resource ->
+            addManualResource(resource)
+            feedbackEngine.onMissionSuccess()
+            appendLog("Imported shared workshop profile '${resource.name}' ★")
+        }.onFailure { err ->
+            feedbackEngine.onMissionError()
+            appendLog("ERROR importing shared profile: ${err.message}")
+        }
+    }
+
+    fun importSharedProfileFromUri(uri: Uri) {
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val text = appContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: throw IllegalStateException("Could not read profile file.")
+                ProfileShareCodec.decodeFromDeepLinkOrJson(text)
+            }.onSuccess { resource ->
+                scope.launch(Dispatchers.Main.immediate) {
+                    addManualResource(resource)
+                    feedbackEngine.onMissionSuccess()
+                    appendLog("Imported profile JSON '${resource.name}' ★")
+                }
+            }.onFailure { err ->
+                appendLog("ERROR importing profile file: ${err.message}")
+                feedbackEngine.onMissionError()
+            }
+        }
+    }
+
+    fun exportProfileJsonToUri(resource: Esp32Resource, uri: Uri) {
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val json = ProfileShareCodec.toShareJson(resource)
+                appContext.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(json) }
+                    ?: throw IllegalStateException("Could not write profile JSON.")
+                appendLog("Exported '${resource.name}' as sparklet-profile.json ★")
+                feedbackEngine.onMissionSuccess()
+            }.onFailure { err ->
+                appendLog("ERROR exporting profile: ${err.message}")
+                feedbackEngine.onMissionError()
+            }
+        }
+    }
+
+    fun loadRamStubFromUri(uri: Uri) {
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val json = appContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: throw IllegalStateException("Unable to read RAM stub JSON.")
+                val stub = EspStubParser.parseJson(json)
+                loadedRamStub = stub
+                val label = "Stub 0x${(stub.entryAddress.toLong() and 0xFFFFFFFFL).toString(16).uppercase()} (${stub.textBytes.size} B)"
+                _uiState.update { it.copy(loadedRamStubLabel = label) }
+                appendLog("Loaded Espressif RAM flasher stub: $label ★")
+                feedbackEngine.onMissionSuccess()
+            }.onFailure { err ->
+                appendLog("ERROR loading RAM stub JSON: ${err.message}")
+                feedbackEngine.onMissionError()
+            }
+        }
+    }
+
+    fun clearRamStub() {
+        loadedRamStub = null
+        _uiState.update { it.copy(loadedRamStubLabel = null) }
+        appendLog("Cleared custom RAM flasher stub (using built-in ROM bootloader).")
+    }
+
+    fun inspectSelectedBinary() {
+        val resource = _uiState.value.selectedResource ?: return
+        if (_uiState.value.isInspectingBinary) return
+        _uiState.update { it.copy(isInspectingBinary = true) }
+        appendLog("Inspecting .bin header for '${resource.name}'...")
+
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val segments = resource.resolvedSegments()
+                val appSegmentIndex = segments.lastIndex
+                val bytes = catalogRepo.loadSegmentBytes(
+                    segment = segments[appSegmentIndex],
+                    resourceIdForCache = resource.id,
+                    partIndexForCache = appSegmentIndex,
+                )
+                EspBinaryAnalyzer.analyze(bytes)
+            }.onSuccess { info ->
+                _uiState.update {
+                    it.copy(
+                        isInspectingBinary = false,
+                        inspectedBinaryTitle = resource.name,
+                        inspectedBinaryInfo = info,
+                    )
+                }
+                appendLog("Binary analysis: ${info.summaryLine()} ★")
+            }.onFailure { err ->
+                _uiState.update { it.copy(isInspectingBinary = false) }
+                appendLog("ERROR inspecting .bin: ${err.message}")
+                feedbackEngine.onMissionError()
+            }
+        }
+    }
+
+    fun dismissBinaryInfo() {
+        _uiState.update { it.copy(inspectedBinaryInfo = null, inspectedBinaryTitle = null) }
+    }
+
+    fun startMdnsOtaScan() {
+        mdnsDiscovery.startScan()
+    }
+
+    fun stopMdnsOtaScan() {
+        mdnsDiscovery.stopScan()
+    }
+
+    fun uploadSelectedViaWifiOta(
+        hostIp: String,
+        port: Int,
+        protocol: OtaProtocolType,
+        password: String,
+    ) {
+        val resource = _uiState.value.selectedResource ?: run {
+            appendLog("Select a firmware image before starting Wi-Fi OTA.")
+            return
+        }
+        if (_uiState.value.isFlashing) return
+        stopSerialMonitor()
+
+        flashJob = scope.launch(Dispatchers.IO) {
+            _uiState.update {
+                it.copy(
+                    isFlashing = true,
+                    flashProgress = FlashProgress(
+                        stage = FlashStage.DOWNLOADING,
+                        fraction = 0.03f,
+                        message = "Loading ${resource.name} for Wi-Fi OTA...",
+                    ),
+                )
+            }
+            try {
+                // For multi-part profiles, OTA targets the application segment (last segment)
+                val segments = resource.resolvedSegments()
+                val appIdx = segments.lastIndex
+                val bytes = catalogRepo.loadSegmentBytes(
+                    segment = segments[appIdx],
+                    resourceIdForCache = resource.id,
+                    partIndexForCache = appIdx,
+                ) { read, total ->
+                    val frac = if (total > 0L) (read.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0.5f
+                    _uiState.update {
+                        it.copy(
+                            flashProgress = FlashProgress(
+                                stage = FlashStage.DOWNLOADING,
+                                fraction = frac * 0.14f,
+                                message = "Preparing OTA binary (${read / 1024} KB)...",
+                            ),
+                        )
+                    }
+                }
+
+                val onOtaProgress: (com.sparklet.app.ota.OtaProgress) -> Unit = { ota ->
+                    _uiState.update {
+                        it.copy(
+                            flashProgress = FlashProgress(
+                                stage = if (ota.fraction >= 0.999f) FlashStage.SUCCESS else FlashStage.ERASING_AND_WRITING,
+                                fraction = (0.14f + ota.fraction * 0.86f).coerceIn(0f, 1f),
+                                message = ota.message,
+                                bytesWritten = ota.bytesSent,
+                                totalBytes = ota.totalBytes,
+                            ),
+                        )
+                    }
+                }
+
+                when (protocol) {
+                    OtaProtocolType.ARDUINO_OTA -> WiFiOtaClient.uploadArduinoOta(
+                        hostIp = hostIp,
+                        port = port,
+                        firmwareBytes = bytes,
+                        password = password,
+                        onLog = ::appendLog,
+                        onProgress = onOtaProgress,
+                    )
+                    OtaProtocolType.WLED_HTTP, OtaProtocolType.TASMOTA_HTTP -> WiFiOtaClient.uploadHttpMultipartOta(
+                        hostIp = hostIp,
+                        port = port,
+                        path = protocol.defaultPath,
+                        firmwareBytes = bytes,
+                        fileName = "${resource.id}.bin",
+                        onLog = ::appendLog,
+                        onProgress = onOtaProgress,
+                    )
+                }
+
+                recordHistory(
+                    action = "Wi-Fi OTA",
+                    firmwareName = resource.name,
+                    version = resource.version,
+                    chipLabel = resource.chip.label,
+                    macAddress = "$hostIp:$port",
+                    partCount = 1,
+                    md5Verified = protocol == OtaProtocolType.ARDUINO_OTA,
+                    success = true,
+                    detail = "${protocol.label} -> $hostIp:$port",
+                )
+                _uiState.update { it.copy(isFlashing = false) }
+                feedbackEngine.onMissionSuccess()
+            } catch (e: CancellationException) {
+                appendLog("Wi-Fi OTA canceled.")
+                _uiState.update {
+                    it.copy(
+                        isFlashing = false,
+                        flashProgress = FlashProgress(FlashStage.IDLE, 0f, "Wi-Fi OTA canceled"),
+                    )
+                }
+            } catch (t: Throwable) {
+                appendLog("ERROR Wi-Fi OTA: ${t.message}")
+                recordHistory(
+                    action = "Wi-Fi OTA",
+                    firmwareName = resource.name,
+                    version = resource.version,
+                    chipLabel = resource.chip.label,
+                    macAddress = "$hostIp:$port",
+                    partCount = 1,
+                    md5Verified = false,
+                    success = false,
+                    detail = t.message ?: "Wi-Fi OTA failed",
+                )
+                feedbackEngine.onMissionError()
+                _uiState.update {
+                    it.copy(
+                        isFlashing = false,
+                        flashProgress = FlashProgress(FlashStage.ERROR, 0f, t.message ?: "Wi-Fi OTA failed"),
+                    )
+                }
+            }
+        }
+    }
+
+    fun readPartitionTable() {
+        val board = requireReadyBoard("read partition table") ?: return
+        if (_uiState.value.isFlashing) return
+        stopSerialMonitor()
+        val manualBoot = _uiState.value.manualBootMode
+
+        flashJob = scope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(isFlashing = true) }
+            try {
+                usbManager.openTransport(board, 115200).use { transport ->
+                    val flasher = EspToolFlasher(transport, onLog = ::appendLog)
+                    val (info, table) = flasher.readPartitionTable(
+                        manualBootMode = manualBoot,
+                        onProgress = { progress ->
+                            _uiState.update {
+                                it.copy(
+                                    detectedChip = progress.detectedChip ?: it.detectedChip,
+                                    chipInfo = progress.chipInfo ?: it.chipInfo,
+                                    flashProgress = progress,
+                                )
+                            }
+                        },
+                    )
+                    _uiState.update {
+                        it.copy(
+                            isFlashing = false,
+                            detectedChip = info.chipFamily,
+                            chipInfo = info,
+                            partitionTable = table,
+                            flashProgress = FlashProgress(
+                                stage = FlashStage.SUCCESS,
+                                fraction = 1f,
+                                message = "Read ${table.entries.size} partition(s) @ 0x8000 ★",
+                                detectedChip = info.chipFamily,
+                                chipInfo = info,
+                            ),
+                        )
+                    }
+                    feedbackEngine.onMissionSuccess()
+                }
+            } catch (e: CancellationException) {
+                _uiState.update {
+                    it.copy(isFlashing = false, flashProgress = FlashProgress(FlashStage.IDLE, 0f, "Canceled"))
+                }
+            } catch (t: Throwable) {
+                appendLog("ERROR reading partition table: ${t.message}")
+                feedbackEngine.onMissionError()
+                _uiState.update {
+                    it.copy(
+                        isFlashing = false,
+                        flashProgress = FlashProgress(FlashStage.ERROR, 0f, t.message ?: "Partition read failed"),
+                    )
+                }
+            }
+        }
+    }
+
+    fun erasePartition(entry: EspPartitionEntry) {
+        eraseRegionInternal(
+            startOffset = entry.offset,
+            sizeBytes = entry.size,
+            label = "Partition '${entry.label}' (${entry.offsetHex})",
+        )
     }
 
     fun importManifestUrl(url: String) {
@@ -379,6 +733,7 @@ class SparkletController(context: Context) {
         val board = requireReadyBoard("probe chip") ?: return
         if (_uiState.value.isFlashing) return
         stopSerialMonitor()
+        val manualBoot = _uiState.value.manualBootMode
 
         flashJob = scope.launch(Dispatchers.IO) {
             _uiState.update {
@@ -387,14 +742,14 @@ class SparkletController(context: Context) {
                     flashProgress = FlashProgress(
                         stage = FlashStage.DETECTING_CHIP,
                         fraction = 0.25f,
-                        message = "Probing ${board.displayName}...",
+                        message = if (manualBoot) "Manual Boot: hold BOOT + tap RESET..." else "Probing ${board.displayName}...",
                     ),
                 )
             }
             try {
                 usbManager.openTransport(board, 115200).use { transport ->
                     val flasher = EspToolFlasher(transport, onLog = ::appendLog)
-                    val info = flasher.probeChipInfo()
+                    val info = flasher.probeChipInfo(manualBootMode = manualBoot)
                     flasher.hardReset()
                     _uiState.update {
                         it.copy(
@@ -452,6 +807,7 @@ class SparkletController(context: Context) {
         val board = requireReadyBoard("erase flash") ?: return
         if (_uiState.value.isFlashing) return
         stopSerialMonitor()
+        val manualBoot = _uiState.value.manualBootMode
 
         flashJob = scope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(isFlashing = true) }
@@ -462,6 +818,7 @@ class SparkletController(context: Context) {
                         startOffset = startOffset,
                         sizeBytes = sizeBytes,
                         label = label,
+                        manualBootMode = manualBoot,
                         onProgress = { progress ->
                             _uiState.update {
                                 it.copy(
@@ -507,13 +864,16 @@ class SparkletController(context: Context) {
         }
     }
 
-    /**
-     * Dumps [sizeBytes] of current SPI flash starting at 0x0 to a user-selected Android document [targetUri].
-     */
-    fun backupFlashToUri(targetUri: Uri, sizeBytes: Int = 256 * 1024) {
+    fun backupFlashToUri(
+        targetUri: Uri,
+        startOffset: Int = 0,
+        sizeBytes: Int = 256 * 1024,
+        label: String = "Flash Dump",
+    ) {
         val board = requireReadyBoard("back up flash") ?: return
         if (_uiState.value.isFlashing) return
         stopSerialMonitor()
+        val manualBoot = _uiState.value.manualBootMode
 
         flashJob = scope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(isFlashing = true) }
@@ -521,8 +881,9 @@ class SparkletController(context: Context) {
                 usbManager.openTransport(board, 115200).use { transport ->
                     val flasher = EspToolFlasher(transport, onLog = ::appendLog)
                     val (info, bytes) = flasher.readFlashRegion(
-                        startOffset = 0,
+                        startOffset = startOffset,
                         sizeBytes = sizeBytes,
+                        manualBootMode = manualBoot,
                         onProgress = { progress ->
                             _uiState.update {
                                 it.copy(
@@ -539,14 +900,14 @@ class SparkletController(context: Context) {
 
                     recordHistory(
                         action = "Backup",
-                        firmwareName = "Flash Dump (${bytes.size / 1024} KB)",
-                        version = "0x0",
+                        firmwareName = "$label (${bytes.size / 1024} KB)",
+                        version = "0x${startOffset.toString(16).uppercase()}",
                         chipLabel = info.chipFamily.label,
                         macAddress = info.macAddress,
                         partCount = 1,
                         md5Verified = false,
                         success = true,
-                        detail = "Saved ${bytes.size / 1024} KB backup .bin",
+                        detail = "Saved ${bytes.size / 1024} KB @ 0x${startOffset.toString(16).uppercase()}",
                     )
                     _uiState.update { it.copy(isFlashing = false, chipInfo = info, detectedChip = info.chipFamily) }
                     feedbackEngine.onMissionSuccess()
@@ -660,6 +1021,8 @@ class SparkletController(context: Context) {
         val baudRate = _uiState.value.targetBaudRate
         val eraseNvs = _uiState.value.eraseNvsBeforeFlash
         val verifyMd5 = _uiState.value.verifyMd5AfterFlash
+        val manualBoot = _uiState.value.manualBootMode
+        val stub = loadedRamStub
         val segments = resource.resolvedSegments()
 
         flashJob = scope.launch(Dispatchers.IO) {
@@ -722,6 +1085,12 @@ class SparkletController(context: Context) {
                     )
                 }
 
+                // Pre-flash binary inspection log
+                val binInfo = EspBinaryAnalyzer.analyze(loadedImages.last().bytes)
+                if (binInfo.isValidEspImage) {
+                    appendLog("Header check: ${binInfo.summaryLine()}")
+                }
+
                 usbManager.openTransport(board, 115200).use { transport ->
                     val flasher = EspToolFlasher(transport, onLog = ::appendLog)
                     val detected = flasher.flashSegments(
@@ -730,6 +1099,8 @@ class SparkletController(context: Context) {
                         useCompression = true,
                         eraseNvsFirst = eraseNvs,
                         verifyMd5 = verifyMd5,
+                        manualBootMode = manualBoot,
+                        ramStub = stub,
                         onProgress = { progress ->
                             if (progress.chipInfo != null) finalChipInfo = progress.chipInfo
                             if (progress.md5Verified) finalMd5Verified = true
@@ -866,7 +1237,10 @@ class SparkletController(context: Context) {
                                 if (ch == '\n') {
                                     val cleaned = SerialLogFormatter.cleanLine(lineBuilder.toString().trimEnd('\r'))
                                     lineBuilder.clear()
-                                    if (cleaned.isNotEmpty()) appendRawSerial(cleaned)
+                                    if (cleaned.isNotEmpty()) {
+                                        appendRawSerial(cleaned)
+                                        feedPlotter(cleaned)
+                                    }
                                 } else if (ch != '\r') {
                                     lineBuilder.append(ch)
                                 }
@@ -883,6 +1257,23 @@ class SparkletController(context: Context) {
                 _uiState.update { it.copy(isMonitoringSerial = false) }
             }
         }
+    }
+
+    private fun feedPlotter(line: String) {
+        val parsed = SerialPlotterParser.parseLine(line)
+        if (parsed.isEmpty()) return
+        _uiState.update { state ->
+            val next = LinkedHashMap<String, List<Float>>(state.plotterChannels)
+            for ((k, v) in parsed) {
+                val updated = ((next[k] ?: emptyList()) + v).takeLast(80)
+                next[k] = updated
+            }
+            state.copy(plotterChannels = next)
+        }
+    }
+
+    fun clearPlotter() {
+        _uiState.update { it.copy(plotterChannels = emptyMap()) }
     }
 
     fun stopSerialMonitor() {
@@ -912,7 +1303,7 @@ class SparkletController(context: Context) {
     }
 
     fun clearSerialLog() {
-        _uiState.update { it.copy(serialLines = emptyList()) }
+        _uiState.update { it.copy(serialLines = emptyList(), plotterChannels = emptyMap()) }
     }
 
     fun clearFlashHistory() {

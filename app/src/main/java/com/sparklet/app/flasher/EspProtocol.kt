@@ -32,6 +32,9 @@ object EspProtocol {
     const val CMD_FLASH_BEGIN: Byte = 0x02
     const val CMD_FLASH_DATA: Byte = 0x03
     const val CMD_FLASH_END: Byte = 0x04
+    const val CMD_MEM_BEGIN: Byte = 0x05
+    const val CMD_MEM_END: Byte = 0x06
+    const val CMD_MEM_DATA: Byte = 0x07
     const val CMD_SYNC: Byte = 0x08
     const val CMD_WRITE_REG: Byte = 0x09
     const val CMD_READ_REG: Byte = 0x0A
@@ -42,12 +45,16 @@ object EspProtocol {
     const val CMD_FLASH_DEFL_DATA: Byte = 0x11
     const val CMD_FLASH_DEFL_END: Byte = 0x12
     const val CMD_SPI_FLASH_MD5: Byte = 0x13
+    const val CMD_READ_FLASH_STUB: Byte = 0xD2.toByte()
 
     /** ROM register holding chip family magic identifier across ESP32 chips. */
     const val CHIP_DETECT_MAGIC_REG_ADDR: Long = 0x40001000L
 
     /** Standard ROM bootloader flash write block size (16 KB). */
     const val FLASH_WRITE_SIZE: Int = 0x4000
+
+    /** Standard RAM upload block size for flasher stubs (6 KB). */
+    const val RAM_BLOCK_SIZE: Int = 0x1800
 
     /** Standard SPI flash sector size (4 KB). */
     const val FLASH_SECTOR_SIZE: Int = 0x1000
@@ -149,9 +156,14 @@ object EspProtocol {
         0x00F01D83L -> Esp32ChipFamily.ESP32
         0x000007C6L -> Esp32ChipFamily.ESP32_S2
         0x00000009L -> Esp32ChipFamily.ESP32_S3
+        0x6F51306FL, 0x7C41A06FL -> Esp32ChipFamily.ESP32_C2
         0x6921506FL, 0x1B31506FL, 0x4881606FL, 0x4361606FL -> Esp32ChipFamily.ESP32_C3
+        0x1101406FL -> Esp32ChipFamily.ESP32_C5
         0x2CE0806FL -> Esp32ChipFamily.ESP32_C6
+        0x33F0206FL -> Esp32ChipFamily.ESP32_C61
         0xD7B73E80L -> Esp32ChipFamily.ESP32_H2
+        0x0ADDBAD0L -> Esp32ChipFamily.ESP32_P4
+        0xFFF0C101L -> Esp32ChipFamily.ESP8266
         else -> null
     }
 
@@ -162,9 +174,14 @@ object EspProtocol {
         Esp32ChipFamily.ESP32 -> 0x3FF5A004L to 0x3FF5A008L
         Esp32ChipFamily.ESP32_S2 -> 0x3F41A044L to 0x3F41A048L
         Esp32ChipFamily.ESP32_S3 -> 0x60007044L to 0x60007048L
+        Esp32ChipFamily.ESP32_C2 -> 0x60008840L to 0x60008844L
         Esp32ChipFamily.ESP32_C3 -> 0x60008844L to 0x60008848L
+        Esp32ChipFamily.ESP32_C5 -> 0x600B4844L to 0x600B4848L
         Esp32ChipFamily.ESP32_C6 -> 0x600B0844L to 0x600B0848L
+        Esp32ChipFamily.ESP32_C61 -> 0x600B4844L to 0x600B4848L
         Esp32ChipFamily.ESP32_H2 -> 0x600B0844L to 0x600B0848L
+        Esp32ChipFamily.ESP32_P4 -> 0x5012D044L to 0x5012D048L
+        Esp32ChipFamily.ESP8266 -> 0x3FF00050L to 0x3FF00054L
     }
 
     /**
