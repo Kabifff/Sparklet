@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 1950s Atomic Starburst in Dusty Marigold -->
+    <path
+        android:fillColor="#DFB463"
+        android:pathData="M54,20 L59,46 L86,54 L59,62 L54,88 L49,62 L22,54 L49,46 Z" />
+    <!-- Cream center chip badge -->
+    <path
+        android:fillColor="#FAF6EC"
+        android:strokeColor="#2B2520"
+        android:strokeWidth="2.5"
+        android:pathData="M42,42 L66,42 Q70,42 70,46 L70,62 Q70,66 66,66 L42,66 Q38,66 38,62 L38,46 Q38,42 42,42 Z" />
+    <!-- Cute dusty coral spark bolt -->
+    <path
+        android:fillColor="#C96853"
+        android:pathData="M55,46 L48,55 L54,55 L52,62 L60,53 L54,53 Z" />
+</vector>

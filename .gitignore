@@ -1,0 +1,21 @@
+# Gradle & Android Studio
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+.cxx/
+captures/
+.navigation/
+output.json
+*.hprof
+
+# Keystores & secrets
+*.jks
+*.keystore
+google-services.json
+
+# OS artifacts
+.DS_Store
+Thumbs.db
