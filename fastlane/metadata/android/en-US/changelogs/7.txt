@@ -1,0 +1,5 @@
+v0.7.0 — 1950s Observatory Blueprint Redesign, R8 Release Shrinking & Store Polish:
+• Complete visual redesign to a distinct 1950s Space-Age Observatory & Bell Labs Avionics aesthetic: cool Blueprint Pearl (Lab Day) and Sputnik Night Console (Orbit) palettes with Dusty Cobalt, Rocket Tangerine, Oscilloscope Citron, Ion Violet, Transistor Berry, and CRT Jade pigments
+• Machined chamfered instrument chassis cards with corner rivets and left-edge calibration rails, rectangular Bakelite rocker keys, radar-arc blueprint header, schematic tick-mark dividers, and a graduated 0%–100% vacuum-tube flash meter
+• Enabled R8 code and resource shrinking for significantly smaller Release APKs (Full & F-Droid editions)
+• Added F-Droid featureGraphic artwork, refreshed adaptive icon, and GitHub Bug Report & Catalog Submission templates

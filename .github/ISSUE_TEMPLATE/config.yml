@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Download Latest APKs (Full & F-Droid)
+    url: https://github.com/Kabifff/Sparklet/releases
+    about: Grab the latest automated Full Edition and F-Droid Edition APKs with SHA-256 checksums.

@@ -37,9 +37,10 @@
 - **Offline QR Codes & `sparklet://profile` Sharing**: Pure-Kotlin ISO/IEC 18004 QR generator + deep links + `sparklet-profile.json`.
 - **Optional Webhook Alerts *(Full Edition)***: Notify Discord, Slack, `ntfy.sh`, or Home Assistant on flash/batch completion.
 
-### 4. Auto-Updating Board-Targeted Database, CRT Oscilloscope & 1950s Theme
+### 4. Auto-Updating Board-Targeted Database, CRT Oscilloscope & 1950s Observatory Theme
 - **39+ Live Auto-Updating Builds** in [`catalog/sources.json`](catalog/sources.json) with **Board Model Filters** (*Generic DevKit*, *CYD 2.8"*, *M5Cardputer*, *M5StickC Plus 2*, *M5Stack Core2*, *Flipper Wi-Fi Devboard*, *Heltec V3*, *LILYGO T-Deck*, *LILYGO T-Embed*, *Xteink X3/X4*), refreshed every 6 hours via [`.github/workflows/update-catalog.yml`](.github/workflows/update-catalog.yml).
-- **Interactive UART Monitor & 6-Channel 1950s CRT Oscilloscope** (**Text**, **CRT Scope**, **Split** views), **Daylight Diner** & **Control Room** themes, 4 offline display fonts, and optional retro chimes & haptics.
+- **1950s Observatory Blueprint & Sputnik Avionics Aesthetic**: Cool **Observatory Blueprint Lab** (light) and **Sputnik Night Console** (dark) themes with dusty cobalt, rocket tangerine, oscilloscope citron, ion violet, transistor berry, and CRT jade pigments, machined chamfered chassis cards with corner rivets, rectangular Bakelite rocker keys, radar-arc blueprint header, 6-channel CRT Oscilloscope, 4 offline display fonts, and optional retro chimes & haptics.
+- **Easy Android Updates**: Grab R8-optimized APKs directly from [GitHub Releases](https://github.com/Kabifff/Sparklet/releases) (compatible with **Obtainium**) or build the `fdroid` flavor using [`fdroid/com.sparklet.app.yml`](fdroid/com.sparklet.app.yml).
 
 ---
 

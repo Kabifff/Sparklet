@@ -5,79 +5,79 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Tilted 1950s Orbital Ring -->
+    <!-- Oscilloscope Citron Trajectory Ring -->
     <group
         android:pivotX="54"
         android:pivotY="54"
         android:rotation="-28">
         <path
             android:fillColor="#00000000"
-            android:strokeColor="#DFB463"
-            android:strokeWidth="2.4"
-            android:pathData="M20,54 A34,13 0 1,0 88,54 A34,13 0 1,0 20,54 Z" />
+            android:strokeColor="#C6CE67"
+            android:strokeWidth="2.5"
+            android:pathData="M20,54 A34,12 0 1,0 88,54 A34,12 0 1,0 20,54 Z" />
     </group>
 
-    <!-- Diagonal Ascending 1950s Retro Rocket -->
+    <!-- Diagonal Ascending 1957 Space-Age Rocket -->
     <group
         android:pivotX="54"
         android:pivotY="54"
         android:rotation="38">
 
-        <!-- Thruster Flame Outer (Dusty Coral) -->
+        <!-- Thruster Plume Outer (Dusty Tangerine) -->
         <path
-            android:fillColor="#C96853"
-            android:strokeColor="#2B2520"
+            android:fillColor="#D1683D"
+            android:strokeColor="#1A2233"
             android:strokeWidth="1.8"
             android:pathData="M48,70 L54,84 L60,70 Z" />
 
-        <!-- Thruster Flame Core (Dusty Marigold) -->
+        <!-- Thruster Plume Core (Oscilloscope Citron) -->
         <path
-            android:fillColor="#DFB463"
+            android:fillColor="#C6CE67"
             android:pathData="M51,70 L54,78 L57,70 Z" />
 
-        <!-- Swept Left & Right Retro Fins (Dusty Coral) -->
+        <!-- Delta Fins (Dusty Tangerine) -->
         <path
-            android:fillColor="#C96853"
-            android:strokeColor="#2B2520"
+            android:fillColor="#D1683D"
+            android:strokeColor="#1A2233"
             android:strokeWidth="2.0"
             android:pathData="M44,54 L34,67 L45,67 Z" />
         <path
-            android:fillColor="#C96853"
-            android:strokeColor="#2B2520"
+            android:fillColor="#D1683D"
+            android:strokeColor="#1A2233"
             android:strokeWidth="2.0"
             android:pathData="M64,54 L74,67 L63,67 Z" />
 
-        <!-- Rocket Fuselage (Warm Vintage Cream) -->
+        <!-- Rocket Fuselage (Porcelain Silver) -->
         <path
-            android:fillColor="#FAF6EC"
-            android:strokeColor="#2B2520"
+            android:fillColor="#F8FAFD"
+            android:strokeColor="#1A2233"
             android:strokeWidth="2.2"
             android:pathData="M54,24 C62,33 65,45 63,68 L45,68 C43,45 46,33 54,24 Z" />
 
-        <!-- Nosecone Band (Dusty Marigold) -->
+        <!-- Nosecone Telemetry Band (Oscilloscope Citron) -->
         <path
-            android:fillColor="#DFB463"
-            android:strokeColor="#2B2520"
+            android:fillColor="#C6CE67"
+            android:strokeColor="#1A2233"
             android:strokeWidth="1.6"
             android:pathData="M48,36 Q54,39 60,36 L58,31 Q54,33 50,31 Z" />
 
-        <!-- Porthole Window (Dusty Periwinkle) -->
+        <!-- Cockpit Porthole (Ion Violet) -->
         <path
-            android:fillColor="#6980A6"
-            android:strokeColor="#2B2520"
+            android:fillColor="#7B62A1"
+            android:strokeColor="#1A2233"
             android:strokeWidth="1.8"
             android:pathData="M54,44 A5.5,5.5 0 1,0 54,55 A5.5,5.5 0 1,0 54,44 Z" />
         <!-- Porthole Glint -->
         <path
-            android:fillColor="#FAF6EC"
+            android:fillColor="#F8FAFD"
             android:pathData="M52,46.5 A1.6,1.6 0 1,0 52,49.7 A1.6,1.6 0 1,0 52,46.5 Z" />
     </group>
 
-    <!-- Twin Googie 4-Point Atomic Starbursts -->
+    <!-- Orbital Telemetry Blips (replacing starbursts) -->
     <path
-        android:fillColor="#FAF6EC"
-        android:pathData="M31,26 L33,31 L38,33 L33,35 L31,40 L29,35 L24,33 L29,31 Z" />
+        android:fillColor="#F8FAFD"
+        android:pathData="M30,29 A3.5,3.5 0 1,0 30,36 A3.5,3.5 0 1,0 30,29 Z" />
     <path
-        android:fillColor="#DFB463"
-        android:pathData="M78,66 L79.5,70 L83.5,71.5 L79.5,73 L78,77 L76.5,73 L72.5,71.5 L76.5,70 Z" />
+        android:fillColor="#C6CE67"
+        android:pathData="M78,68 A3.0,3.0 0 1,0 78,74 A3.0,3.0 0 1,0 78,68 Z" />
 </vector>

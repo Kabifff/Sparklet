@@ -1,0 +1,42 @@
+name: Submit Open-Source ESP32 Firmware to Catalog
+description: Request adding a free/open-source ESP32 or ESP8266 firmware project to catalog/sources.json
+title: "[Catalog]: "
+labels: ["catalog", "enhancement"]
+body:
+  - type: input
+    id: project_name
+    attributes:
+      label: Firmware Project Name
+      placeholder: "e.g., OpenHASP, M5Launcher, Meshtastic"
+    validations:
+      required: true
+  - type: input
+    id: repo_url
+    attributes:
+      label: Open-Source Repository URL
+      placeholder: "https://github.com/owner/repo"
+    validations:
+      required: true
+  - type: input
+    id: license
+    attributes:
+      label: OSI / FSF License
+      placeholder: "e.g., GPL-3.0, AGPL-3.0, MIT, Apache-2.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Target Catalog Edition
+      options:
+        - Core (both F-Droid FOSS & Full Editions)
+        - Full Edition (Wireless Lab / Specialized Multi-Tool)
+    validations:
+      required: true
+  - type: textarea
+    id: boards
+    attributes:
+      label: Target Chips, Board Models & Flash Offsets
+      placeholder: "e.g., ESP32-S3, M5Cardputer, merged factory image @ 0x0 (or multi-part offsets)"
+    validations:
+      required: true

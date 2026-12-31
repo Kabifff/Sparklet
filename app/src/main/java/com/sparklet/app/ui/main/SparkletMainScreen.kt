@@ -49,7 +49,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sparklet.app.SparkletUiState
@@ -889,69 +892,98 @@ private fun SparkletTopHeader(
     onToggleTheme: () -> Unit,
 ) {
     val colors = SparkletTheme.colors
+    val gridColor = colors.seafoam.copy(alpha = if (isDarkTheme) 0.16f else 0.13f)
+    val arcColor = colors.marigold.copy(alpha = if (isDarkTheme) 0.24f else 0.28f)
+    val accentRailColor = colors.coral
+
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.5.dp, colors.panelBorder),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .drawBehind {
+                    // Subtle 1950s observatory blueprint coordinate grid
+                    val spacing = 18.dp.toPx()
+                    var x = spacing
+                    while (x < size.width) {
+                        drawLine(gridColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 0.8.dp.toPx())
+                        x += spacing
+                    }
+                    var y = spacing
+                    while (y < size.height) {
+                        drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 0.8.dp.toPx())
+                        y += spacing
+                    }
+                    // Sweeping orbital radar range arcs anchored off top-right
+                    val radarOrigin = Offset(size.width * 0.92f, size.height * 0.22f)
+                    drawCircle(arcColor, radius = 58.dp.toPx(), center = radarOrigin, style = Stroke(width = 1.2.dp.toPx()))
+                    drawCircle(gridColor.copy(alpha = 0.30f), radius = 94.dp.toPx(), center = radarOrigin, style = Stroke(width = 1.dp.toPx()))
+                    // Crisp machined bottom bezel twin-rail
+                    drawLine(colors.panelBorder, Offset(0f, size.height - 1.dp.toPx()), Offset(size.width, size.height - 1.dp.toPx()), strokeWidth = 1.6.dp.toPx())
+                    drawLine(accentRailColor.copy(alpha = 0.85f), Offset(0f, size.height - 4.dp.toPx()), Offset(size.width * 0.36f, size.height - 4.dp.toPx()), strokeWidth = 2.dp.toPx())
+                },
         ) {
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                SparkletRocketEmblem(size = 46.dp)
-                Column {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    SparkletRocketEmblem(size = 46.dp)
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "SPARKLET",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            DustyTagPill(
+                                text = editionBadge,
+                                accentColor = if (isFullEdition) colors.coral else colors.sage,
+                            )
+                        }
                         Text(
-                            text = "SPARKLET",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        AtomicStarburst(color = colors.coral, size = 16.dp)
-                        DustyTagPill(
-                            text = editionBadge,
-                            accentColor = if (isFullEdition) colors.coral else colors.sage,
+                            text = if (isDarkTheme) "SPUTNIK NIGHT CONSOLE" else "OBSERVATORY BLUEPRINT LAB",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+
+                val toggleShape = RoundedCornerShape(8.dp)
+                Row(
+                    modifier = Modifier
+                        .clip(toggleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .border(1.4.dp, colors.panelBorder, toggleShape)
+                        .clickable(onClick = onToggleTheme)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        contentDescription = "Toggle Observatory light or dark theme",
+                        tint = colors.marigold,
+                        modifier = Modifier.size(16.dp),
+                    )
                     Text(
-                        text = if (isDarkTheme) "ESP32 CONTROL ROOM" else "ESP32 DAYLIGHT DINER",
+                        text = if (isDarkTheme) "LAB DAY" else "ORBIT",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
-            }
-
-            val pillShape = RoundedCornerShape(50)
-            Row(
-                modifier = Modifier
-                    .clip(pillShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .border(1.5.dp, colors.panelBorder, pillShape)
-                    .clickable(onClick = onToggleTheme)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                    contentDescription = "Toggle retro light or dark theme",
-                    tint = colors.marigold,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = if (isDarkTheme) "DINER" else "NIGHT",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
             }
         }
     }
@@ -963,40 +995,49 @@ private fun RetroTabStrip(
     onSelectTab: (SparkletTab) -> Unit,
 ) {
     val colors = SparkletTheme.colors
-    val containerShape = RoundedCornerShape(50)
+    val containerShape = RoundedCornerShape(10.dp)
+    val tabShape = RoundedCornerShape(7.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(containerShape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .border(1.5.dp, colors.panelBorder, containerShape)
+            .border(1.4.dp, colors.panelBorder, containerShape)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         SparkletTab.entries.forEach { tab ->
             val selected = tab == selectedTab
-            Box(
+            Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(containerShape)
-                    .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .clip(tabShape)
+                    .background(if (selected) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent)
                     .then(
-                        if (selected) Modifier.border(1.4.dp, colors.panelBorder, containerShape)
+                        if (selected) Modifier.border(1.3.dp, colors.panelBorder, tabShape)
                         else Modifier,
                     )
                     .clickable { onSelectTab(tab) }
-                    .padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center,
+                    .padding(top = 9.dp, bottom = 6.dp, start = 4.dp, end = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
                     text = tab.label.uppercase(),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (selected) {
-                        MaterialTheme.colorScheme.onPrimary
+                        MaterialTheme.colorScheme.onSurface
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     maxLines = 1,
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.45f)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(if (selected) colors.coral else Color.Transparent),
                 )
             }
         }
@@ -2479,14 +2520,14 @@ private fun FontSelectorPanel(
 private fun ColorSwatchesPanel() {
     val colors = SparkletTheme.colors
     val swatches = listOf(
-        Triple("Dusty Seafoam", "Primary", colors.seafoam),
-        Triple("Dusty Coral", "Flash CTA", colors.coral),
-        Triple("Dusty Marigold", "Starburst", colors.marigold),
-        Triple("Periwinkle", "USB-C Link", colors.periwinkle),
-        Triple("Dusty Rose", "Tags", colors.rose),
-        Triple("Dusty Sage", "Verified", colors.sage),
-        Triple("Terracotta", "Alert", colors.terracotta),
-        Triple("Dusty Plum", "Advanced", colors.plum),
+        Triple("Dusty Cobalt", "Blueprint Primary", colors.seafoam),
+        Triple("Rocket Tangerine", "Flash Rocker", colors.coral),
+        Triple("Oscilloscope Citron", "Radar / Scale", colors.marigold),
+        Triple("Ion Violet", "USB-C Telemetry", colors.periwinkle),
+        Triple("Transistor Berry", "Status Tags", colors.rose),
+        Triple("CRT Jade", "Verified Lamp", colors.sage),
+        Triple("Signal Crimson", "Fault Alert", colors.terracotta),
+        Triple("Indigo Slate", "Partition Map", colors.plum),
     )
 
     RetroPanelCard(accentColor = colors.marigold) {
@@ -2500,9 +2541,9 @@ private fun ColorSwatchesPanel() {
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .border(1.2.dp, colors.panelBorder, RoundedCornerShape(12.dp))
+                            .border(1.2.dp, colors.panelBorder, RoundedCornerShape(8.dp))
                             .padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2510,9 +2551,9 @@ private fun ColorSwatchesPanel() {
                         Box(
                             modifier = Modifier
                                 .size(28.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(swatchColor)
-                                .border(1.2.dp, colors.panelBorder, RoundedCornerShape(8.dp)),
+                                .border(1.2.dp, colors.panelBorder, RoundedCornerShape(6.dp)),
                         )
                         Column {
                             Text(

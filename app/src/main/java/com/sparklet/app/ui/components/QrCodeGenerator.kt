@@ -294,9 +294,9 @@ fun SparkletQrCodeCanvas(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(SparkletPalette.WarmAlabaster)
-            .border(2.dp, colors.panelBorder, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .background(SparkletPalette.PorcelainPanel)
+            .border(1.6.dp, colors.panelBorder, RoundedCornerShape(10.dp))
             .padding(12.dp),
     ) {
         Canvas(modifier = Modifier.size(size)) {
@@ -307,7 +307,7 @@ fun SparkletQrCodeCanvas(
                 for (x in 0 until matrix.size) {
                     if (matrix.get(x, y)) {
                         drawRect(
-                            color = SparkletPalette.EspressoInk,
+                            color = SparkletPalette.MidnightCobaltInk,
                             topLeft = Offset((x + quiet) * cell, (y + quiet) * cell),
                             size = Size(cell + 0.5f, cell + 0.5f),
                         )
