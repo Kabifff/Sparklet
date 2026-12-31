@@ -1,0 +1,144 @@
+{
+  "catalogName": "Sparklet Live ESP32 Firmware Database",
+  "refreshIntervalHours": 6,
+  "sources": [
+    {
+      "type": "github_release",
+      "repo": "wled/WLED",
+      "projectUrl": "https://kno.wled.ge/",
+      "category": "Lighting",
+      "builds": [
+        {
+          "id": "wled-esp32",
+          "name": "WLED Addressable LEDs (ESP32)",
+          "chip": "ESP32",
+          "assetRegex": "^WLED_[^/]+_ESP32\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "Fast Wi-Fi & MQTT controller for WS2812B/SK6812 addressable LED strips with retro palettes."
+        },
+        {
+          "id": "wled-esp32-s3",
+          "name": "WLED Addressable LEDs (ESP32-S3 8MB)",
+          "chip": "ESP32-S3",
+          "assetRegex": "^WLED_[^/]+_ESP32-S3_8MB_qspi\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "WLED build tailored for 8MB QSPI ESP32-S3 dev boards and matrix controllers."
+        },
+        {
+          "id": "wled-esp32-c3",
+          "name": "WLED Addressable LEDs (ESP32-C3)",
+          "chip": "ESP32-C3",
+          "assetRegex": "^WLED_[^/]+_ESP32-C3\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "Compact RISC-V ESP32-C3 build of WLED for mini light bars and desk lamps."
+        },
+        {
+          "id": "wled-esp32-s2",
+          "name": "WLED Addressable LEDs (ESP32-S2)",
+          "chip": "ESP32-S2",
+          "assetRegex": "^WLED_[^/]+_ESP32-S2\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "WLED lighting controller compiled for ESP32-S2 boards with native USB."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "pr3y/Bruce",
+      "projectUrl": "https://bruce.computer/",
+      "category": "Utility",
+      "builds": [
+        {
+          "id": "bruce-cyd-2432s028",
+          "name": "Bruce Firmware (CYD 2432S028)",
+          "chip": "ESP32",
+          "assetRegex": "^Bruce-CYD-2432S028\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Multi-tool ESP32 firmware with Wi-Fi, BLE, IR, RF, and touchscreen UI for Cheap Yellow Display."
+        },
+        {
+          "id": "bruce-launcher-cyd",
+          "name": "Bruce Launcher Edition (CYD 2432S028)",
+          "chip": "ESP32",
+          "assetRegex": "^Bruce-LAUNCHER_CYD-2432S028\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "App-only Bruce image built for M5Launcher / multi-boot SD card setups."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "justcallmekoko/ESP32Marauder",
+      "projectUrl": "https://github.com/justcallmekoko/ESP32Marauder",
+      "category": "Mesh Radio",
+      "builds": [
+        {
+          "id": "marauder-esp32-generic",
+          "name": "ESP32 Marauder (Standard DevKit)",
+          "chip": "ESP32",
+          "assetRegex": "^esp32_marauder_.*_old_hardware\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "Wi-Fi & Bluetooth analysis toolkit for standard ESP32 WROOM/DevKit boards."
+        },
+        {
+          "id": "marauder-cyd-2432s028",
+          "name": "ESP32 Marauder (CYD 2.8\" Touch)",
+          "chip": "ESP32",
+          "assetRegex": "^esp32_marauder_.*_cyd_2432S028\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "Touchscreen Marauder build targeting ESP32-2432S028 Cheap Yellow Display."
+        },
+        {
+          "id": "marauder-esp32-s2-flipper",
+          "name": "ESP32 Marauder (ESP32-S2 Wi-Fi Devboard)",
+          "chip": "ESP32-S2",
+          "assetRegex": "^esp32_marauder_.*_flipper\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "Native USB ESP32-S2 build designed for Wi-Fi devboards and serial companion use."
+        }
+      ]
+    },
+    {
+      "type": "github_repo_files",
+      "repo": "tasmota/install",
+      "branch": "firmware",
+      "directory": "firmware/release",
+      "projectUrl": "https://tasmota.github.io/docs/",
+      "category": "Home IoT",
+      "builds": [
+        {
+          "id": "tasmota-esp32-factory",
+          "name": "Tasmota32 Factory (ESP32)",
+          "chip": "ESP32",
+          "fileName": "tasmota32.factory.bin",
+          "flashOffset": "0x0",
+          "summary": "Merged factory image of Tasmota smart-home firmware with local web UI, MQTT, and Matter."
+        },
+        {
+          "id": "tasmota-esp32-s3-factory",
+          "name": "Tasmota32 Factory (ESP32-S3)",
+          "chip": "ESP32-S3",
+          "fileName": "tasmota32s3.factory.bin",
+          "flashOffset": "0x0",
+          "summary": "Merged Tasmota factory build for ESP32-S3 smart-home nodes and displays."
+        },
+        {
+          "id": "tasmota-esp32-c3-factory",
+          "name": "Tasmota32 Factory (ESP32-C3)",
+          "chip": "ESP32-C3",
+          "fileName": "tasmota32c3.factory.bin",
+          "flashOffset": "0x0",
+          "summary": "Merged Tasmota factory firmware for compact ESP32-C3 plugs and sensors."
+        },
+        {
+          "id": "tasmota-esp32-c6-factory",
+          "name": "Tasmota32 Factory (ESP32-C6)",
+          "chip": "ESP32-C6",
+          "fileName": "tasmota32c6.factory.bin",
+          "flashOffset": "0x0",
+          "summary": "Merged Tasmota factory firmware for Wi-Fi 6 & Zigbee/Thread ESP32-C6 boards."
+        }
+      ]
+    }
+  ]
+}

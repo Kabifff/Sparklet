@@ -1,53 +1,34 @@
 # Sparklet ✨
 
-**Sparklet** is a 1950s retro-futuristic Android app for connecting to **ESP32** boards over **USB-C (OTG)** and flashing firmware from a constantly updated database — or from custom ESP32 firmware resources you add by hand.
+**Sparklet** is a 1950s retro-futuristic Android app for connecting to **ESP32** boards over **USB-C (OTG)** and flashing firmware directly from a constantly auto-updated GitHub database — or from custom ESP32 firmware URLs and local `.bin` files you add by hand.
 
 ---
 
-## Visual Theme: *Atomic Diner & Control Room*
+## Core Capabilities
 
-Sparklet pairs playful mid-century Space Age & Googie industrial design with a warm, colorful palette of **dusty 1950s pigments** and a **1950s atomic ray-rocket crest emblem**:
+### 1. Real USB-C (OTG) ESP32 ROM Bootloader Flasher
+- Built on `usb-serial-for-android` (`3.8.1`) + a pure-Kotlin Espressif SLIP bootloader engine (`app/src/main/java/com/sparklet/app/flasher/`):
+  - **Supported USB-C Bridges**: Espressif native USB-JTAG/CDC (`0x303A` — ESP32-S2/S3/C3/C6/H2), Silicon Labs `CP2102`/`CP2104`/`CP2102N` (`0x10C4`), WCH `CH340`/`CH341`/`CH9102` (`0x1A86`), and FTDI (`0x0403`).
+  - **Auto-Reset & Chip Probing**: Automatic DTR/RTS and native USB-JTAG bootloader entry, SLIP `SYNC`, and silicon detection via `READ_REG(0x40001000)` (`ESP32`, `ESP32-S2`, `ESP32-S3`, `ESP32-C3`, `ESP32-C6`, `ESP32-H2`).
+  - **Fast Compressed Flashing**: Uses zlib-compressed `FLASH_DEFL_BEGIN` / `FLASH_DEFL_DATA` / `FLASH_DEFL_END` writes with configurable baud rates (`115200` / `460800` / `921600`), SHA-256 verification before flashing, live progress + KB/s readout, and post-flash RTS hard reset.
+  - **Live UART Serial Monitor**: Read live `115200 8N1` boot logs right after flashing and trigger hardware resets from the **Serial & Theme** tab.
 
-| Token | Role | Daylight Diner (Light) | Control Room (Dark) |
-| :--- | :--- | :--- | :--- |
-| **Dusty Seafoam** | Primary / Navigation | `#4E8C87` | `#80BAB4` |
-| **Dusty Coral** | Primary Flash CTA | `#C96853` | `#DF8A76` |
-| **Dusty Marigold** | Starbursts & Highlights | `#C4923B` | `#DFB463` |
-| **Dusty Periwinkle** | USB-C & Chip Telemetry | `#6980A6` | `#8FA8CF` |
-| **Dusty Rose** | Firmware Category Tags | `#B87886` | `#D498A5` |
-| **Dusty Sage** | Connected / Verified Lamp | `#6D8E6B` | `#93B591` |
-| **Vintage Cream / Bakelite** | Canvas Surface | `#F4EDE0` | `#1C2228` |
+### 2. Constantly Auto-Updating Firmware Database
+- Tracked sources live in [`catalog/sources.json`](catalog/sources.json) (WLED, Tasmota32 factory images, Bruce, ESP32 Marauder, and easy to extend).
+- [`.github/workflows/update-catalog.yml`](.github/workflows/update-catalog.yml) runs [`scripts/update_catalog.py`](scripts/update_catalog.py) **every 6 hours** (and on manual dispatch) to refresh [`catalog/firmware-catalog.json`](catalog/firmware-catalog.json) with the newest release tags, direct `.bin` URLs, file sizes, and SHA-256 digests.
+- The Android app syncs `firmware-catalog.json` over HTTPS with `ETag` conditional caching and full offline fallback, plus supports adding custom ESP32 firmware URLs or local `.bin` binaries by hand.
 
-### Bundled Retro Display Fonts (`app/src/main/res/font/`)
-Switch live inside the app between four typography presets (all bundled offline):
-- **Righteous** — 1950s Space-Age rounded-geometric display
-- **Space Grotesk** — Technical mid-century geometric sans
-- **Syne** — Wide avant-garde atomic poster display
-- **Classic Sans** — Clean geometric system baseline
-
-### Signature UI Components (`ui/components/`)
-- **`SparkletRocketEmblem`** — Custom Canvas-drawn 1950s atomic ray-rocket crest with orbital ring & Googie starbursts
-- **`AddEsp32ResourceDialog`** — Manual ESP32 resource dialog supporting remote `.bin`/manifest URLs or local `.bin` file picking, chip family selection, hex flash offset validation, and local persistence
-- **`RetroPanelCard`** — Print-ink bordered instrument cards with offset shadows & enamel stripes
-- **`RetroPushButton`** — Tactile 3D control-deck push buttons with animated depression
-- **`StatusJewelLamp`** — Glowing vintage bakelite indicator lamps for USB-C link state
-- **`OscilloscopeFlashMeter`** — Segmented multi-pigment flash progress meter
+### 3. 1950s Retro-Futuristic Visual Theme (*Atomic Diner & Control Room*)
+- Warm dusty pigment palette across **Daylight Diner** (light) and **Control Room** (dark) modes.
+- Custom 1950s **Atomic Ray-Rocket Crest** adaptive icon & Compose emblem (`SparkletRocketEmblem`).
+- Four live-switchable display fonts bundled offline in `app/src/main/res/font/`: **Righteous**, **Space Grotesk**, **Syne**, and **Classic Sans**.
 
 ---
 
-## USB-C ESP32 Hardware Support (Pre-Configured)
-
-`app/src/main/res/xml/usb_device_filter.xml` declares USB Host vendor filters for:
-- **Espressif Systems** (`0x303A`) — ESP32-S2, ESP32-S3, ESP32-C3, ESP32-C6, ESP32-H2 native USB-JTAG/CDC
-- **Silicon Labs** (`0x10C4`) — CP2102 / CP2104 / CP2102N bridges
-- **QinHeng Electronics** (`0x1A86`) — CH340 / CH341 / CH9102 bridges
-- **FTDI** (`0x0403`) — FT232R / FT2232 / FT231X bridges
-
----
-
-## Building
+## Building & Testing
 
 ```bash
 ./gradlew assembleDebug
 ./gradlew testDebugUnitTest
+python3 scripts/update_catalog.py
 ```
