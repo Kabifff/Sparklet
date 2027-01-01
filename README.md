@@ -34,18 +34,18 @@ Direct links to the newest automated build of each platform and edition (or brow
 | :--- | :--- | :--- |
 | **Sparklet · F-Droid FOSS** | Android (`fdroid`)<br>`com.sparklet.app` | All flashing, inspection, diagnostics, mapping and sharing tools, plus the core catalog. No webhooks or proprietary Play dependencies. |
 | **Sparklet Full** | Android (`full`)<br>`com.sparklet.app.full` | Everything in F-Droid FOSS, plus the extended wireless lab catalog and optional webhook alerts. |
-| **Sparklet · Windows 11 Setup** | Windows 11 x64<br>`Sparklet-Windows-Setup.exe` | Full desktop Observatory console with USB-C / COM port flashing, live 39+ build catalog, serial monitor + 6-channel CRT oscilloscope, partition & filesystem tools, Wi-Fi OTA, and `sparklet://` deep-link handler. |
-| **Sparklet · Windows 11 Portable** | Windows 11 x64<br>`Sparklet-Windows-Portable.exe` | Identical to the installed Windows 11 edition in a single runnable `.exe` that keeps all data portable in a local `SparkletData\` folder (or pass `--portable`). |
+| **Sparklet · Windows 11 Setup** | Windows 11 x64<br>`Sparklet-Windows-Setup.exe` | Full desktop Observatory console with USB-C / COM port flashing, live 90+ build catalog, custom Data Dir switching, built-in Help Manual (`?` / `F1`), serial monitor + 6-channel CRT oscilloscope, partition & filesystem tools, Wi-Fi OTA, and `sparklet://` deep-link handler. |
+| **Sparklet · Windows 11 Portable** | Windows 11 x64<br>`Sparklet-Windows-Portable.exe` | Identical to the installed Windows 11 edition in a single runnable `.exe` that keeps all data portable in a local `SparkletData\` folder (or pass `--portable` / `--data-dir`). |
 
-**Get updates** · Follow Android updates with **Obtainium** via [GitHub Releases](https://github.com/Kabifff/Sparklet/releases), or build the F-Droid edition from source using the [reproducible F-Droid recipe](fdroid/com.sparklet.app.yml).
+**Get updates** · Follow Android updates with **Obtainium** via [GitHub Releases](https://github.com/Kabifff/Sparklet/releases), or build the F-Droid edition from source using the [reproducible F-Droid recipe](fdroid/com.sparklet.app.yml). Read the full [Sparklet Complete Help Manual](docs/SPARKLET_HELP.md) (also available inside the app via the circled **`?`** button or **`F1`**).
 
 ## Firmware catalog
 
-Browse **39+ builds** by board model. The [catalog workflow](.github/workflows/update-catalog.yml) refreshes the [firmware database](catalog/sources.json) every **6 hours**.
+Browse **90+ verified builds** across **12 categories** by chip, board model, or category. The [catalog workflow](.github/workflows/update-catalog.yml) refreshes the [firmware database](catalog/sources.json) every **6 hours**.
 
-- **All editions** include WLED, MicroPython, Meshtastic, ESPHome, Tasmota32, M5Launcher, openHASP and CrossPoint Reader.
-- **Android Full & Windows 11** add GhostESP: Revival, Bruce, ESP32 Marauder and Radio Ink.
-- **Custom profiles** in every edition accept a local `.bin`, a URL or an ESP Web Tools `manifest.json`.
+- **All editions** include WLED, WLED MoonModules, MicroPython, CircuitPython, Meshtastic, MeshCore, ESPHome, ESPHome Voice Assistants, Tasmota32, ESPresense, OpenMQTTGateway, OpenDTU, PixelIt, AWTRIX 3, Tronbyt, XiaoZhi AI, Squeezelite-ESP32, BlueRetro, FluidNC, M5Launcher, openHASP, CrossPoint Reader, NerdMiner v2, and Bitaxe ESP-Miner.
+- **Android Full & Windows 11** add GhostESP: Revival, Bruce (CYD, M5Cardputer, M5StickC Plus 2, T-Deck, T-Embed), ESP32 Marauder, M5Stick NEMO, nRFBox, and Radio Ink.
+- **Custom profiles** in every edition accept a local `.bin`, a URL, a local `firmware-catalog.json`, or an ESP Web Tools `manifest.json`.
 
 <details>
 <summary><strong>Board model filters</strong></summary>
@@ -54,7 +54,7 @@ Browse **39+ builds** by board model. The [catalog workflow](.github/workflows/u
 | :--- | :--- |
 | Development boards | Generic DevKit, CYD 2.8", Flipper Wi-Fi Devboard |
 | M5Stack | M5Cardputer, M5StickC Plus 2, M5Stack Core2 |
-| Heltec and LILYGO | Heltec V3, LILYGO T-Deck, LILYGO T-Embed |
+| Heltec and LILYGO | Heltec V3, LILYGO T-Deck, LILYGO T-Embed, LILYGO T-Beam |
 | E-readers | Xteink X3/X4 |
 
 </details>

@@ -111,24 +111,48 @@ def process_github_release(source: dict[str, Any]) -> list[dict[str, Any]]:
         extra_parts = build.get("extraParts") or []
         if extra_parts:
             parts = []
+            extra_missing = False
             for p in extra_parts:
-                parts.append(
-                    {
-                        "label": p["label"],
-                        "flashOffset": p["flashOffset"],
-                        "downloadUrl": p["downloadUrl"],
-                        "sha256": p.get("sha256", ""),
-                    }
-                )
-            parts.append(
-                {
-                    "label": "Application",
-                    "flashOffset": build.get("flashOffset", "0x10000"),
-                    "downloadUrl": matched["browser_download_url"],
-                    "sha256": app_sha,
-                    "sizeBytes": int(matched.get("size") or 0),
+                part_url = p.get("downloadUrl", "")
+                part_sha = p.get("sha256", "")
+                part_size = 0
+                if not part_url and p.get("assetRegex"):
+                    p_pat = re.compile(p["assetRegex"])
+                    p_match = next((a for a in assets if p_pat.search(a.get("name", ""))), None)
+                    if not p_match:
+                        print(f"[warn] Missing extraPart asset {p['assetRegex']} for {build['id']} in {repo}@{tag}", file=sys.stderr)
+                        extra_missing = True
+                        break
+                    part_url = p_match["browser_download_url"]
+                    part_sha = extract_sha256(p_match)
+                    part_size = int(p_match.get("size") or 0)
+                elif not part_url and p.get("zipEntryRegex"):
+                    # Extract another segment from the same matched release zip archive
+                    part_url = matched["browser_download_url"]
+                    part_sha = app_sha
+                part_obj: dict[str, Any] = {
+                    "label": p["label"],
+                    "flashOffset": p["flashOffset"],
+                    "downloadUrl": part_url,
+                    "sha256": part_sha,
                 }
-            )
+                if part_size > 0:
+                    part_obj["sizeBytes"] = part_size
+                if p.get("zipEntryRegex"):
+                    part_obj["zipEntryRegex"] = p["zipEntryRegex"]
+                parts.append(part_obj)
+            if extra_missing:
+                continue
+            app_part: dict[str, Any] = {
+                "label": "Application",
+                "flashOffset": build.get("flashOffset", "0x10000"),
+                "downloadUrl": matched["browser_download_url"],
+                "sha256": app_sha,
+                "sizeBytes": int(matched.get("size") or 0),
+            }
+            if build.get("zipEntryRegex"):
+                app_part["zipEntryRegex"] = build["zipEntryRegex"]
+            parts.append(app_part)
             entry["parts"] = parts
 
         entries.append(entry)
@@ -240,6 +264,59 @@ def process_micropython_boards(source: dict[str, Any]) -> list[dict[str, Any]]:
     return entries
 
 
+def process_circuitpython_boards(source: dict[str, Any]) -> list[dict[str, Any]]:
+    license_id = source.get("license", "MIT")
+    entries: list[dict[str, Any]] = []
+
+    for build in source.get("builds", []):
+        board = build["board"]
+        page_url = f"https://circuitpython.org/board/{board}/"
+        html = http_get_text(page_url)
+        pattern = (
+            rf"(https://downloads\.circuitpython\.org/bin/{re.escape(board)}/"
+            rf"en_US/adafruit-circuitpython-{re.escape(board)}-en_US-([0-9]+\.[0-9]+\.[0-9]+)\.bin)"
+        )
+        match = re.search(pattern, html)
+        if not match:
+            print(f"[warn] Could not locate latest CircuitPython .bin on {page_url}", file=sys.stderr)
+            continue
+
+        download_url, version = match.groups()
+        size_bytes = 0
+        published_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        try:
+            head_req = urllib.request.Request(
+                download_url, method="HEAD", headers={"User-Agent": "Sparklet-Catalog-Updater/1.0"}
+            )
+            with urllib.request.urlopen(head_req, timeout=15) as resp:
+                size_bytes = int(resp.headers.get("Content-Length") or 0)
+        except Exception:
+            pass
+
+        entries.append(
+            {
+                "id": build["id"],
+                "name": build["name"],
+                "version": f"v{version}",
+                "chip": build["chip"],
+                "boardModel": build.get("boardModel", source.get("boardModel", "Generic DevKit")),
+                "editionTier": build.get("editionTier", source.get("editionTier", "core")),
+                "category": source.get("category", "REPL & Dev"),
+                "summary": build["summary"],
+                "downloadUrl": download_url,
+                "fileName": Path(download_url).name,
+                "sizeBytes": size_bytes,
+                "flashOffset": build.get("flashOffset", "0x0"),
+                "sha256": "",
+                "projectUrl": page_url,
+                "license": build.get("license", license_id),
+                "sourceRepo": "adafruit/circuitpython",
+                "publishedAt": published_iso,
+            }
+        )
+    return entries
+
+
 def main() -> int:
     sources_doc = json.loads(SOURCES_PATH.read_text(encoding="utf-8"))
     all_entries: list[dict[str, Any]] = []
@@ -253,6 +330,8 @@ def main() -> int:
                 all_entries.extend(process_github_repo_files(source))
             elif src_type == "micropython_boards":
                 all_entries.extend(process_micropython_boards(source))
+            elif src_type == "circuitpython_boards":
+                all_entries.extend(process_circuitpython_boards(source))
             else:
                 print(f"[warn] Unknown source type: {src_type}", file=sys.stderr)
         except urllib.error.URLError as exc:

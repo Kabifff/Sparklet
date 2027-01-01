@@ -369,6 +369,689 @@
           "zipEntryRegex": "m5stack-core2_full_.*\\.bin$",
           "flashOffset": "0x0",
           "summary": "Open-source LVGL touchscreen Home Assistant control panel for M5Stack Core2."
+        },
+        {
+          "id": "openhasp-cyd-2432s028",
+          "name": "openHASP Touch Panel (CYD 2.8\" 2432S028R)",
+          "chip": "ESP32",
+          "boardModel": "CYD 2.8\"",
+          "assetRegex": "^sunton\\.zip$",
+          "zipEntryRegex": "esp32-2432s028r_full_4MB_.*\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Open-source LVGL touchscreen Home Assistant wall/desk panel for Cheap Yellow Display (ESP32-2432S028R)."
+        }
+      ]
+    },
+    {
+      "type": "circuitpython_boards",
+      "projectUrl": "https://circuitpython.org/downloads",
+      "license": "MIT",
+      "category": "REPL & Dev",
+      "editionTier": "core",
+      "builds": [
+        {
+          "id": "circuitpython-esp32",
+          "name": "CircuitPython Official (ESP32 DevKitC)",
+          "board": "espressif_esp32_devkitc_v4_wroom_32e",
+          "chip": "ESP32",
+          "boardModel": "Generic DevKit",
+          "flashOffset": "0x0",
+          "summary": "Adafruit CircuitPython merged factory firmware for ESP32-DevKitC WROOM-32E with web workflow & sensor libraries."
+        },
+        {
+          "id": "circuitpython-esp32-s3",
+          "name": "CircuitPython Official (ESP32-S3 DevKitC)",
+          "board": "espressif_esp32s3_devkitc_1_n8",
+          "chip": "ESP32-S3",
+          "boardModel": "Generic DevKit",
+          "flashOffset": "0x0",
+          "summary": "Adafruit CircuitPython merged factory firmware for ESP32-S3 DevKitC-1 (8MB) with native USB CIRCUITPY drive."
+        },
+        {
+          "id": "circuitpython-esp32-s2",
+          "name": "CircuitPython Official (ESP32-S2 DevKitC)",
+          "board": "espressif_esp32s2_devkitc_1_n4",
+          "chip": "ESP32-S2",
+          "boardModel": "Generic DevKit",
+          "flashOffset": "0x0",
+          "summary": "Adafruit CircuitPython merged factory image for ESP32-S2 boards with native USB drive support."
+        },
+        {
+          "id": "circuitpython-esp32-c3",
+          "name": "CircuitPython Official (ESP32-C3 DevKitM)",
+          "board": "espressif_esp32c3_devkitm_1_n4",
+          "chip": "ESP32-C3",
+          "boardModel": "Generic DevKit",
+          "flashOffset": "0x0",
+          "summary": "Adafruit CircuitPython merged factory image for RISC-V ESP32-C3 development boards."
+        },
+        {
+          "id": "circuitpython-esp32-c6",
+          "name": "CircuitPython Official (ESP32-C6 DevKitC)",
+          "board": "espressif_esp32c6_devkitc_1_n8",
+          "chip": "ESP32-C6",
+          "boardModel": "Generic DevKit",
+          "flashOffset": "0x0",
+          "summary": "Adafruit CircuitPython merged factory image for Wi-Fi 6 / IEEE 802.15.4 ESP32-C6 boards."
+        },
+        {
+          "id": "circuitpython-m5cardputer",
+          "name": "CircuitPython Official (M5Cardputer)",
+          "board": "m5stack_cardputer",
+          "chip": "ESP32-S3",
+          "boardModel": "M5Cardputer",
+          "flashOffset": "0x0",
+          "summary": "Official Adafruit CircuitPython build for M5Stack Cardputer with USB drive and display support."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "ripplebiz/MeshCore",
+      "projectUrl": "https://meshcore.io/",
+      "license": "MIT",
+      "category": "Mesh Radio",
+      "editionTier": "core",
+      "builds": [
+        {
+          "id": "meshcore-heltec-v3",
+          "name": "MeshCore Companion BLE (Heltec V3)",
+          "chip": "ESP32-S3",
+          "boardModel": "Heltec V3",
+          "assetRegex": "^Heltec_v3_companion_radio_ble-.*-merged\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "MeshCore multi-hop LoRa mesh companion radio (BLE) merged factory firmware for Heltec WiFi LoRa 32 V3."
+        },
+        {
+          "id": "meshcore-t-deck",
+          "name": "MeshCore Companion BLE (LILYGO T-Deck)",
+          "chip": "ESP32-S3",
+          "boardModel": "LILYGO T-Deck",
+          "assetRegex": "^LilyGo_TDeck_companion_radio_ble-.*-merged\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "MeshCore LoRa mesh companion firmware (merged factory) for LILYGO T-Deck."
+        },
+        {
+          "id": "meshcore-tbeam-sx1262",
+          "name": "MeshCore Companion BLE (LILYGO T-Beam SX1262)",
+          "chip": "ESP32",
+          "boardModel": "LILYGO T-Beam",
+          "assetRegex": "^Tbeam_SX1262_companion_radio_ble-.*-merged\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "MeshCore LoRa mesh firmware for LILYGO T-Beam with SX1262 transceiver."
+        },
+        {
+          "id": "meshcore-tbeam-sx1276",
+          "name": "MeshCore Companion BLE (LILYGO T-Beam SX1276)",
+          "chip": "ESP32",
+          "boardModel": "LILYGO T-Beam",
+          "assetRegex": "^Tbeam_SX1276_companion_radio_ble-.*-merged\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "MeshCore LoRa mesh firmware for LILYGO T-Beam with SX1276 transceiver."
+        },
+        {
+          "id": "meshcore-t3s3",
+          "name": "MeshCore Companion BLE (LILYGO T3S3 SX1262)",
+          "chip": "ESP32-S3",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^LilyGo_T3S3_sx1262_companion_radio_ble-.*-merged\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "MeshCore LoRa mesh companion radio merged image for LILYGO T3S3 SX1262 boards."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "ESPresense/ESPresense",
+      "projectUrl": "https://espresense.com/",
+      "license": "AGPL-3.0",
+      "category": "Home IoT",
+      "editionTier": "core",
+      "builds": [
+        {
+          "id": "espresense-esp32",
+          "name": "ESPresense Room Presence (ESP32)",
+          "chip": "ESP32",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^esp32\\.factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Room-level Bluetooth indoor positioning & presence detection node for Home Assistant (merged factory)."
+        },
+        {
+          "id": "espresense-esp32-s3",
+          "name": "ESPresense Room Presence (ESP32-S3)",
+          "chip": "ESP32-S3",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^esp32s3\\.factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "ESPresense BLE room presence detection factory image for ESP32-S3 boards."
+        },
+        {
+          "id": "espresense-esp32-c3",
+          "name": "ESPresense Room Presence (ESP32-C3)",
+          "chip": "ESP32-C3",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^esp32c3\\.factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "ESPresense compact BLE indoor presence tracker factory image for ESP32-C3."
+        },
+        {
+          "id": "espresense-esp32-c6",
+          "name": "ESPresense Room Presence (ESP32-C6)",
+          "chip": "ESP32-C6",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^esp32c6\\.factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "ESPresense BLE presence node factory firmware for Wi-Fi 6 ESP32-C6 hardware."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "1technophile/OpenMQTTGateway",
+      "projectUrl": "https://docs.openmqttgateway.com/",
+      "license": "GPL-3.0",
+      "category": "Home IoT",
+      "editionTier": "core",
+      "builds": [
+        {
+          "id": "openmqttgateway-esp32-ble",
+          "name": "OpenMQTTGateway BLE Bridge (ESP32, 3-Part)",
+          "chip": "ESP32",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^esp32dev-ble-firmware\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "Theengs OpenMQTTGateway BLE-to-MQTT bridge for smart sensors & Home Assistant (bootloader + partitions + app).",
+          "extraParts": [
+            {
+              "label": "Bootloader",
+              "flashOffset": "0x1000",
+              "assetRegex": "^esp32dev-ble-bootloader\\.bin$"
+            },
+            {
+              "label": "Partitions",
+              "flashOffset": "0x8000",
+              "assetRegex": "^esp32dev-ble-partitions\\.bin$"
+            }
+          ]
+        },
+        {
+          "id": "openmqttgateway-m5stack-ble",
+          "name": "OpenMQTTGateway BLE Bridge (M5Stack Core, 3-Part)",
+          "chip": "ESP32",
+          "boardModel": "M5Stack Core2",
+          "assetRegex": "^esp32-m5stack-ble-firmware\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "OpenMQTTGateway Bluetooth sensor bridge for M5Stack hardware with full 3-part flash layout.",
+          "extraParts": [
+            {
+              "label": "Bootloader",
+              "flashOffset": "0x1000",
+              "assetRegex": "^esp32-m5stack-ble-bootloader\\.bin$"
+            },
+            {
+              "label": "Partitions",
+              "flashOffset": "0x8000",
+              "assetRegex": "^esp32-m5stack-ble-partitions\\.bin$"
+            }
+          ]
+        },
+        {
+          "id": "openmqttgateway-m5stickc-ble",
+          "name": "OpenMQTTGateway BLE Bridge (M5StickC, 3-Part)",
+          "chip": "ESP32",
+          "boardModel": "M5StickC Plus 2",
+          "assetRegex": "^esp32-m5stick-c-ble-firmware\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "OpenMQTTGateway Bluetooth-to-MQTT gateway for M5StickC series.",
+          "extraParts": [
+            {
+              "label": "Bootloader",
+              "flashOffset": "0x1000",
+              "assetRegex": "^esp32-m5stick-c-ble-bootloader\\.bin$"
+            },
+            {
+              "label": "Partitions",
+              "flashOffset": "0x8000",
+              "assetRegex": "^esp32-m5stick-c-ble-partitions\\.bin$"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "tbnobody/OpenDTU",
+      "projectUrl": "https://github.com/tbnobody/OpenDTU",
+      "license": "GPL-2.0",
+      "category": "Solar & Energy",
+      "editionTier": "core",
+      "builds": [
+        {
+          "id": "opendtu-esp32",
+          "name": "OpenDTU Solar Inverter Telemetry (ESP32)",
+          "chip": "ESP32",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^opendtu-generic_esp32\\.factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Local web UI & MQTT telemetry bridge for Hoymiles solar micro-inverters (NRF24/CMT2300A, merged factory)."
+        },
+        {
+          "id": "opendtu-esp32-s3",
+          "name": "OpenDTU Solar Inverter Telemetry (ESP32-S3)",
+          "chip": "ESP32-S3",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^opendtu-generic_esp32s3\\.factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "OpenDTU Hoymiles solar micro-inverter monitoring gateway for ESP32-S3 boards."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "pixelit-project/PixelIt",
+      "projectUrl": "https://pixelit-project.github.io/",
+      "license": "MIT",
+      "category": "Displays & Clocks",
+      "editionTier": "core",
+      "builds": [
+        {
+          "id": "pixelit-esp32-generic",
+          "name": "PixelIt Smart LED Matrix (ESP32 Full)",
+          "chip": "ESP32",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^firmware_.*_ESP32_generic\\.full-upgrade\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Smart WS2812B pixel matrix display firmware with MQTT, REST API, weather, and Home Assistant notifications."
+        },
+        {
+          "id": "pixelit-esp32-c3",
+          "name": "PixelIt Smart LED Matrix (ESP32-C3 Full)",
+          "chip": "ESP32-C3",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^firmware_.*_ESP32C3_generic\\.full-upgrade\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "PixelIt smart pixel matrix merged factory build for RISC-V ESP32-C3 boards."
+        },
+        {
+          "id": "pixelit-ulanzi-tc001",
+          "name": "PixelIt Smart Clock (Ulanzi TC001)",
+          "chip": "ESP32",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^firmware_.*_ESP32_ulanzi\\.full-upgrade\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Open-source PixelIt merged firmware tailored for the Ulanzi TC001 8x32 smart pixel clock."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "Blueforcer/awtrix3",
+      "projectUrl": "https://blueforcer.github.io/awtrix3/",
+      "license": "MIT",
+      "category": "Displays & Clocks",
+      "editionTier": "core",
+      "builds": [
+        {
+          "id": "awtrix3-ulanzi-tc001",
+          "name": "AWTRIX 3 Smart Pixel Clock (Ulanzi TC001 App)",
+          "chip": "ESP32",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^ulanzi_TC001_.*\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "AWTRIX 3 smart pixel-matrix clock & Home Assistant/MQTT dashboard app firmware for Ulanzi TC001."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "tronbyt/firmware-esp32",
+      "projectUrl": "https://github.com/tronbyt/firmware-esp32",
+      "license": "Apache-2.0",
+      "category": "Displays & Clocks",
+      "editionTier": "core",
+      "builds": [
+        {
+          "id": "tronbyt-matrixportal-s3-wide",
+          "name": "Tronbyt Open Tidbyt Display (MatrixPortal S3 Wide)",
+          "chip": "ESP32-S3",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^matrixportal-s3-wide_merged\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Self-hosted open-source Tidbyt-compatible RGB LED matrix firmware for Adafruit MatrixPortal S3 (64x32)."
+        },
+        {
+          "id": "tronbyt-matrixportal-s3-square",
+          "name": "Tronbyt Open Tidbyt Display (MatrixPortal S3 Square)",
+          "chip": "ESP32-S3",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^matrixportal-s3-square_merged\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Tronbyt self-hosted RGB matrix display merged firmware for 64x64 MatrixPortal S3 panels."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "esphome/wake-word-voice-assistants",
+      "projectUrl": "https://esphome.io/projects/?type=voice",
+      "license": "Apache-2.0",
+      "category": "Audio & Voice AI",
+      "editionTier": "core",
+      "builds": [
+        {
+          "id": "esphome-voice-s3-box-3",
+          "name": "ESPHome Voice Assistant (ESP32-S3-BOX-3)",
+          "chip": "ESP32-S3",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^esp32-s3-box-3-esp32s3\\.factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Official Home Assistant local wake-word voice satellite factory firmware for Espressif ESP32-S3-BOX-3."
+        },
+        {
+          "id": "esphome-voice-s3-box",
+          "name": "ESPHome Voice Assistant (ESP32-S3-BOX)",
+          "chip": "ESP32-S3",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^esp32-s3-box-esp32s3\\.factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Official Home Assistant wake-word voice assistant factory image for ESP32-S3-BOX."
+        },
+        {
+          "id": "esphome-voice-atom-echo",
+          "name": "ESPHome Voice Assistant (M5Stack Atom Echo)",
+          "chip": "ESP32",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^m5stack-atom-echo-esp32\\.factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Home Assistant local voice assistant factory image for M5Stack Atom Echo smart speaker."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "78/xiaozhi-esp32",
+      "projectUrl": "https://xiaozhi.me/",
+      "license": "MIT",
+      "category": "Audio & Voice AI",
+      "editionTier": "core",
+      "builds": [
+        {
+          "id": "xiaozhi-bread-compact-wifi",
+          "name": "XiaoZhi AI Voice Bot (ESP32-S3 Breadboard Wi-Fi)",
+          "chip": "ESP32-S3",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^v[^/]+_bread-compact-wifi\\.zip$",
+          "zipEntryRegex": "(^|/)merged-binary\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Open-source real-time conversational AI voice assistant merged factory firmware for DIY ESP32-S3 breadboard builds."
+        },
+        {
+          "id": "xiaozhi-esp-box-3",
+          "name": "XiaoZhi AI Voice Bot (ESP32-S3-BOX-3)",
+          "chip": "ESP32-S3",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^v[^/]+_espressif-esp-box-3\\.zip$",
+          "zipEntryRegex": "(^|/)merged-binary\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "XiaoZhi AI real-time voice & MCP assistant merged firmware for Espressif ESP32-S3-BOX-3."
+        },
+        {
+          "id": "xiaozhi-m5cardputer",
+          "name": "XiaoZhi AI Voice Bot (M5Cardputer)",
+          "chip": "ESP32-S3",
+          "boardModel": "M5Cardputer",
+          "assetRegex": "^v[^/]+_m5stack-cardputer\\.zip$",
+          "zipEntryRegex": "(^|/)merged-binary\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "XiaoZhi AI pocket voice assistant merged firmware for M5Stack Cardputer."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "sle118/squeezelite-esp32",
+      "projectUrl": "https://github.com/sle118/squeezelite-esp32",
+      "license": "MIT",
+      "category": "Audio & Voice AI",
+      "editionTier": "core",
+      "builds": [
+        {
+          "id": "squeezelite-esp32-squeezeamp",
+          "name": "Squeezelite-ESP32 Audio Player (SqueezeAmp App)",
+          "chip": "ESP32",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^squeezelite-esp32-.*\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "Hi-Fi multi-room network audio player with AirPlay, Bluetooth A2DP, Spotify Connect, and LMS support."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "darthcloud/BlueRetro",
+      "projectUrl": "https://blueretro.io/",
+      "license": "Apache-2.0",
+      "category": "Retro Gaming",
+      "editionTier": "core",
+      "builds": [
+        {
+          "id": "blueretro-hw1-universal",
+          "name": "BlueRetro Universal Bluetooth Adapter (ESP32, 4-Part)",
+          "chip": "ESP32",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^v[^/]+_hw1\\.zip$",
+          "zipEntryRegex": "(^|/)BlueRetro_hw1_universal\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "Multiplayer Bluetooth controller adapter for retro consoles (NES/SNES/N64/GC/PS1/PS2/DC/Genesis/Saturn) — complete 4-part install.",
+          "extraParts": [
+            {
+              "label": "Bootloader",
+              "flashOffset": "0x1000",
+              "zipEntryRegex": "(^|/)bootloader/bootloader\\.bin$"
+            },
+            {
+              "label": "Partitions",
+              "flashOffset": "0x8000",
+              "zipEntryRegex": "(^|/)partition_table/partition-table\\.bin$"
+            },
+            {
+              "label": "OTA Data",
+              "flashOffset": "0xD000",
+              "zipEntryRegex": "(^|/)ota/ota_data_initial\\.bin$"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "bdring/FluidNC",
+      "projectUrl": "http://wiki.fluidnc.com/",
+      "license": "GPL-3.0",
+      "category": "Robotics & CNC",
+      "editionTier": "core",
+      "builds": [
+        {
+          "id": "fluidnc-esp32-wifi",
+          "name": "FluidNC CNC / Laser Controller (ESP32 Wi-Fi, 4-Part)",
+          "chip": "ESP32",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^fluidnc-.*-posix\\.zip$",
+          "zipEntryRegex": "/wifi/firmware\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "Next-generation Grbl CNC, laser, and motion-control firmware with WebUI & YAML config (4-part install).",
+          "extraParts": [
+            {
+              "label": "Bootloader",
+              "flashOffset": "0x1000",
+              "zipEntryRegex": "/wifi/bootloader\\.bin$"
+            },
+            {
+              "label": "Partitions",
+              "flashOffset": "0x8000",
+              "zipEntryRegex": "/wifi/partitions\\.bin$"
+            },
+            {
+              "label": "boot_app0",
+              "flashOffset": "0xE000",
+              "zipEntryRegex": "/common/boot_app0\\.bin$"
+            }
+          ]
+        },
+        {
+          "id": "fluidnc-esp32s3-wifi",
+          "name": "FluidNC CNC / Laser Controller (ESP32-S3 Wi-Fi, 4-Part)",
+          "chip": "ESP32-S3",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^fluidnc-.*-posix\\.zip$",
+          "zipEntryRegex": "/wifi_s3/firmware\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "FluidNC CNC & robotics motion controller firmware for ESP32-S3 controller boards (4-part install).",
+          "extraParts": [
+            {
+              "label": "Bootloader",
+              "flashOffset": "0x0",
+              "zipEntryRegex": "/wifi_s3/bootloader\\.bin$"
+            },
+            {
+              "label": "Partitions",
+              "flashOffset": "0x8000",
+              "zipEntryRegex": "/wifi_s3/partitions\\.bin$"
+            },
+            {
+              "label": "boot_app0",
+              "flashOffset": "0xE000",
+              "zipEntryRegex": "/common/boot_app0\\.bin$"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "MoonModules/WLED-MM",
+      "projectUrl": "https://mm.kno.wled.ge/",
+      "license": "EUPL-1.2",
+      "category": "Lighting",
+      "editionTier": "core",
+      "builds": [
+        {
+          "id": "wled-mm-esp32-4part",
+          "name": "WLED MoonModules Audio-Reactive (ESP32, 4-Part)",
+          "chip": "ESP32",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^WLEDMM_[^/]+_ESP32_compat\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "MoonModules fork of WLED with advanced 2D/3D mapping, Art-Net, and audio-reactive effects (complete 4-part install).",
+          "extraParts": [
+            {
+              "label": "Bootloader",
+              "flashOffset": "0x1000",
+              "downloadUrl": "https://raw.githubusercontent.com/wled/WLED-WebInstaller/master/bin/boot/bootloaders/esp32/bootloader_esp32_8m.bin"
+            },
+            {
+              "label": "Partitions",
+              "flashOffset": "0x8000",
+              "downloadUrl": "https://raw.githubusercontent.com/wled/WLED-WebInstaller/master/bin/boot/partitions/partitions_esp32_8m.bin"
+            },
+            {
+              "label": "boot_app0",
+              "flashOffset": "0xE000",
+              "downloadUrl": "https://raw.githubusercontent.com/wled/WLED-WebInstaller/master/bin/boot/boot_app0.bin"
+            }
+          ]
+        },
+        {
+          "id": "wled-mm-esp32-c3-4part",
+          "name": "WLED MoonModules Audio-Reactive (ESP32-C3, 4-Part)",
+          "chip": "ESP32-C3",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^WLEDMM_[^/]+_esp32c3dev_4MB_M\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "WLED MoonModules 4MB build for RISC-V ESP32-C3 LED controllers (4-part install).",
+          "extraParts": [
+            {
+              "label": "Bootloader",
+              "flashOffset": "0x0",
+              "downloadUrl": "https://raw.githubusercontent.com/wled/WLED-WebInstaller/master/bin/boot/bootloaders/esp32-c3/bootloader_c3_8m.bin"
+            },
+            {
+              "label": "Partitions",
+              "flashOffset": "0x8000",
+              "downloadUrl": "https://raw.githubusercontent.com/wled/WLED-WebInstaller/master/bin/boot/partitions/partitions_c3_4m.bin"
+            },
+            {
+              "label": "boot_app0",
+              "flashOffset": "0xE000",
+              "downloadUrl": "https://raw.githubusercontent.com/wled/WLED-WebInstaller/master/bin/boot/boot_app0.bin"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "BitMaker-hub/NerdMiner_v2",
+      "projectUrl": "https://github.com/BitMaker-hub/NerdMiner_v2",
+      "license": "MIT",
+      "category": "Utility",
+      "editionTier": "core",
+      "builds": [
+        {
+          "id": "nerdminer-cyd-2432s028",
+          "name": "NerdMiner v2 Solo Lottery Miner (CYD 2.8\")",
+          "chip": "ESP32",
+          "boardModel": "CYD 2.8\"",
+          "assetRegex": "^ESP32-2432S028R_factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Educational open-source Bitcoin solo SHA-256 display miner with live stats UI for Cheap Yellow Display."
+        },
+        {
+          "id": "nerdminer-esp32-devkit",
+          "name": "NerdMiner v2 Solo Lottery Miner (ESP32 DevKit)",
+          "chip": "ESP32",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^ESP32-devKitv1_factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Open-source NerdMiner v2 factory image for standard ESP32 DevKit V1 boards."
+        },
+        {
+          "id": "nerdminer-esp32-s3",
+          "name": "NerdMiner v2 Solo Lottery Miner (ESP32-S3 DevKit)",
+          "chip": "ESP32-S3",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^ESP32-S3-devKitv1_factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Open-source NerdMiner v2 factory firmware for ESP32-S3 DevKit boards."
+        },
+        {
+          "id": "nerdminer-esp32-c3-supermini",
+          "name": "NerdMiner v2 Solo Lottery Miner (ESP32-C3 SuperMini)",
+          "chip": "ESP32-C3",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^ESP32-C3-super-mini_factory\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Open-source NerdMiner v2 merged factory image for compact ESP32-C3 SuperMini boards."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "bitaxeorg/ESP-Miner",
+      "projectUrl": "https://bitaxe.org/",
+      "license": "GPL-3.0",
+      "category": "Utility",
+      "editionTier": "core",
+      "builds": [
+        {
+          "id": "bitaxe-gamma-601",
+          "name": "Bitaxe ESP-Miner Factory (Gamma 601, ESP32-S3)",
+          "chip": "ESP32-S3",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^esp-miner-factory-601-.*\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Official open-source AxeOS / ESP-Miner merged factory firmware for Bitaxe Gamma 601 open hardware."
         }
       ]
     },
@@ -453,7 +1136,7 @@
     },
     {
       "type": "github_release",
-      "repo": "pr3y/Bruce",
+      "repo": "BruceDevices/firmware",
       "projectUrl": "https://bruce.computer/",
       "license": "AGPL-3.0",
       "category": "Wireless Lab",
@@ -476,6 +1159,89 @@
           "assetRegex": "^Bruce-LAUNCHER_CYD-2432S028\\.bin$",
           "flashOffset": "0x10000",
           "summary": "App-only Bruce image built for M5Launcher / multi-boot SD card setups."
+        },
+        {
+          "id": "bruce-m5cardputer",
+          "name": "Bruce Firmware (M5Cardputer)",
+          "chip": "ESP32-S3",
+          "boardModel": "M5Cardputer",
+          "assetRegex": "^Bruce-m5stack-cardputer\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Full Bruce Wi-Fi/BLE/IR/RF security & utility suite for M5Stack Cardputer."
+        },
+        {
+          "id": "bruce-m5stickc-plus2",
+          "name": "Bruce Firmware (M5StickC Plus 2)",
+          "chip": "ESP32",
+          "boardModel": "M5StickC Plus 2",
+          "assetRegex": "^Bruce-m5stack-cplus2\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Compact Bruce firmware for M5Stack M5StickC Plus 2."
+        },
+        {
+          "id": "bruce-t-deck",
+          "name": "Bruce Firmware (LILYGO T-Deck)",
+          "chip": "ESP32-S3",
+          "boardModel": "LILYGO T-Deck",
+          "assetRegex": "^Bruce-lilygo-t-deck\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Bruce multi-tool firmware with full keyboard & LoRa/Wi-Fi support for LILYGO T-Deck."
+        },
+        {
+          "id": "bruce-t-embed-cc1101",
+          "name": "Bruce Firmware (LILYGO T-Embed CC1101)",
+          "chip": "ESP32-S3",
+          "boardModel": "LILYGO T-Embed",
+          "assetRegex": "^Bruce-lilygo-t-embed-cc1101\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Bruce firmware with Sub-GHz CC1101, NFC, IR, BLE, and Wi-Fi tools for LILYGO T-Embed CC1101."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "n0xa/m5stick-nemo",
+      "projectUrl": "https://github.com/n0xa/m5stick-nemo",
+      "license": "MIT",
+      "category": "Wireless Lab",
+      "editionTier": "full",
+      "builds": [
+        {
+          "id": "m5nemo-cardputer",
+          "name": "M5Stick NEMO Toolkit (M5Cardputer)",
+          "chip": "ESP32-S3",
+          "boardModel": "M5Cardputer",
+          "assetRegex": "^M5Nemo-v[^/]+-M5Cardputer\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Lightweight IR TV-B-Gone, Wi-Fi/BLE audit, and clock/utility toolkit for M5Cardputer."
+        },
+        {
+          "id": "m5nemo-cplus2",
+          "name": "M5Stick NEMO Toolkit (M5StickC Plus 2)",
+          "chip": "ESP32",
+          "boardModel": "M5StickC Plus 2",
+          "assetRegex": "^M5Nemo-v[^/]+-M5StickCPlus2\\.bin$",
+          "flashOffset": "0x0",
+          "summary": "Portable NEMO multi-tool firmware for M5Stack M5StickC Plus 2."
+        }
+      ]
+    },
+    {
+      "type": "github_release",
+      "repo": "cifertech/nRFBox",
+      "projectUrl": "https://cifertech.github.io/nRFBox/",
+      "license": "MIT",
+      "category": "Wireless Lab",
+      "editionTier": "full",
+      "builds": [
+        {
+          "id": "nrfbox-esp32",
+          "name": "nRFBox 2.4 GHz RF/BLE Analyzer (ESP32 App)",
+          "chip": "ESP32",
+          "boardModel": "Generic DevKit",
+          "assetRegex": "^nRFBox_.*\\.bin$",
+          "flashOffset": "0x10000",
+          "summary": "Open-source 2.4 GHz spectrum scanner & BLE/nRF24 analyzer firmware for ESP32 + OLED + nRF24L01 builds."
         }
       ]
     },

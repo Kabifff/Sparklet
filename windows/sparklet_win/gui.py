@@ -12,8 +12,19 @@ from collections import deque
 from pathlib import Path
 from typing import Any, Callable
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtCore import QPointF, QRectF, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QDesktopServices,
+    QFont,
+    QKeySequence,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPolygonF,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -29,6 +40,8 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
@@ -40,6 +53,7 @@ from PySide6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
+    QTextBrowser,
     QVBoxLayout,
     QWidget,
 )
@@ -58,6 +72,7 @@ from .esp_flasher import (
     PySerialTransport,
     list_esp_com_ports,
 )
+from .help_content import HELP_SECTIONS, render_help_html, write_help_markdown_file
 from .lab_tools import (
     EspPartitionTable,
     analyze_esp_binary,
@@ -76,13 +91,22 @@ from .lab_tools import (
     upload_arduino_ota,
     upload_http_ota,
 )
-from .storage import SparkletStore
+from .storage import (
+    SparkletStore,
+    default_data_dir,
+    inspect_data_dir,
+    resolve_resource_path,
+    save_custom_data_dir,
+)
 from .theme import (
     OBSERVATORY_LIGHT,
     SPUTNIK_DARK,
     SparkletPalette,
     build_stylesheet,
     load_sparklet_fonts,
+    make_ui_font,
+    preferred_mono_font_family,
+    preferred_ui_font_family,
 )
 
 
@@ -201,7 +225,9 @@ class ObservatoryHeaderWidget(QWidget):
     def paintEvent(self, _event: Any) -> None:
         p = self.palette_cfg
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
 
         w, h = self.width(), self.height()
         painter.fillRect(0, 0, w, h, QColor(p.panel))
@@ -263,18 +289,19 @@ class ObservatoryHeaderWidget(QWidget):
         flame = QPolygonF([QPointF(43, 55), QPointF(51, 55), QPointF(47, 63)])
         painter.drawPolygon(flame)
 
-        # Title + Subtitle
-        title_font = QFont(self.display_font, 22, QFont.Weight.Bold)
-        painter.setFont(title_font)
-        painter.setPen(QColor(p.ink))
-        painter.drawText(88, 43, "SPARKLET")
+        # Vector-antialiased wordmark (bypasses GDI gasp grid-fitting and synthetic faux-bold)
+        title_font = make_ui_font(self.display_font, 22.0, QFont.Weight.Normal, no_hinting=True)
+        title_path = QPainterPath()
+        title_path.addText(88.0, 44.0, title_font, "SPARKLET")
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.fillPath(title_path, QBrush(QColor(p.ink)))
 
-        sub_font = QFont("Segoe UI", 9, QFont.Weight.Bold)
+        sub_font = make_ui_font(preferred_ui_font_family(), 8.75, QFont.Weight.DemiBold)
         painter.setFont(sub_font)
         painter.setPen(QColor(p.cobalt))
         painter.drawText(
             89,
-            63,
+            64,
             f"WINDOWS 11 ESP32 OBSERVATORY FLASHER  •  v{__version__}  •  {self.mode_badge.upper()}  •  GPL-3.0",
         )
 
@@ -291,7 +318,7 @@ class VacuumTubeFlashMeter(QWidget):
         self.palette_cfg = palette
         self._value = 0.0
         self._label = "READY — SELECT COM PORT & FIRMWARE"
-        self.setFixedHeight(52)
+        self.setFixedHeight(54)
 
     def set_palette_cfg(self, palette: SparkletPalette) -> None:
         self.palette_cfg = palette
@@ -305,16 +332,17 @@ class VacuumTubeFlashMeter(QWidget):
     def paintEvent(self, _event: Any) -> None:
         p = self.palette_cfg
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         w, h = self.width(), self.height()
 
-        painter.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
+        painter.setFont(make_ui_font(preferred_ui_font_family(), 9.0, QFont.Weight.DemiBold))
         painter.setPen(QColor(p.ink))
-        painter.drawText(2, 14, f"{self._label} ({int(self._value * 100)}%)")
+        painter.drawText(2, 15, f"{self._label} ({int(self._value * 100)}%)")
 
-        bar_rect = QRectF(2, 22, w - 4, 18)
+        bar_rect = QRectF(2, 23, w - 4, 18)
         painter.setBrush(QBrush(QColor(p.recessed)))
-        painter.setPen(QPen(QColor(p.border), 1.4))
+        painter.setPen(QPen(QColor(p.border), 1.2))
         painter.drawRoundedRect(bar_rect, 3, 3)
 
         fill_w = max(0.0, (bar_rect.width() - 4) * self._value)
@@ -322,16 +350,16 @@ class VacuumTubeFlashMeter(QWidget):
             fill_color = QColor(p.jade if self._value >= 0.999 else p.tangerine)
             painter.setBrush(QBrush(fill_color))
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawRoundedRect(QRectF(4, 24, fill_w, 14), 2, 2)
+            painter.drawRoundedRect(QRectF(4, 25, fill_w, 14), 2, 2)
 
         # Ruler tick marks at 0%, 25%, 50%, 75%, 100%
         painter.setPen(QPen(QColor(p.ink_muted), 1))
-        painter.setFont(QFont("Consolas", 8))
+        painter.setFont(make_ui_font(preferred_mono_font_family(), 7.75))
         for pct in (0, 25, 50, 75, 100):
             tx = 2 + (w - 4) * (pct / 100.0)
-            painter.drawLine(QPointF(tx, 41), QPointF(tx, 45))
+            painter.drawLine(QPointF(tx, 42), QPointF(tx, 46))
             align_x = tx - (24 if pct == 100 else (0 if pct == 0 else 10))
-            painter.drawText(int(align_x), 51, f"{pct}%")
+            painter.drawText(int(align_x), 53, f"{pct}%")
 
 
 class CrtOscilloscopeWidget(QWidget):
@@ -364,7 +392,8 @@ class CrtOscilloscopeWidget(QWidget):
     def paintEvent(self, _event: Any) -> None:
         p = self.palette_cfg
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         w, h = self.width(), self.height()
 
         painter.fillRect(0, 0, w, h, QColor(p.crt_bg))
@@ -376,12 +405,12 @@ class CrtOscilloscopeWidget(QWidget):
             y = int(h * j / 5)
             painter.drawLine(0, y, w, y)
 
-        painter.setPen(QPen(QColor(p.border), 1.5))
+        painter.setPen(QPen(QColor(p.border), 1.2))
         painter.drawRect(0, 0, w - 1, h - 1)
 
         if not self.channels:
             painter.setPen(QColor(p.crt_ink))
-            painter.setFont(QFont("Consolas", 10))
+            painter.setFont(make_ui_font(preferred_mono_font_family(), 9.25))
             painter.drawText(
                 QRectF(0, 0, w, h),
                 Qt.AlignmentFlag.AlignCenter,
@@ -401,7 +430,7 @@ class CrtOscilloscopeWidget(QWidget):
 
         trace_colors = [p.jade, p.tangerine, p.citron, p.cobalt, p.violet, p.berry]
         legend_x = 10
-        painter.setFont(QFont("Consolas", 9, QFont.Weight.Bold))
+        painter.setFont(make_ui_font(preferred_mono_font_family(), 8.75, QFont.Weight.DemiBold))
 
         for idx, (name, dq) in enumerate(self.channels.items()):
             col = QColor(trace_colors[idx % len(trace_colors)])
@@ -424,24 +453,448 @@ class CrtOscilloscopeWidget(QWidget):
             legend_x += max(92, len(last_txt) * 8 + 16)
 
 
+def make_help_circle_button(on_click: Callable[[], None], tooltip: str = "Open Sparklet Help Manual (F1)") -> QPushButton:
+    """Creates the circular question-mark (?) button accessible from every screen and dialog."""
+    btn = QPushButton("?")
+    btn.setObjectName("HelpCircleBtn")
+    btn.setToolTip(tooltip)
+    btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    btn.clicked.connect(on_click)
+    return btn
+
+
 # --- Dialogs ---
+
+
+class HelpDialog(QDialog):
+    """Complete searchable Sparklet Help Manual accessible via circled ? button or F1."""
+
+    def __init__(
+        self,
+        palette: SparkletPalette,
+        initial_section_id: str = "quick_start",
+        data_dir: Path | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.palette_cfg = palette
+        self.data_dir = data_dir
+        self._visible_sections = list(HELP_SECTIONS)
+        self.setWindowTitle(f"Sparklet v{__version__} — Complete Help Manual (F1)")
+        self.resize(960, 680)
+        self.setMinimumSize(720, 500)
+
+        root = QVBoxLayout(self)
+        root.setSpacing(8)
+
+        # Top search bar
+        top = QHBoxLayout()
+        hdr = QLabel("SPARKLET COMPLETE HELP MANUAL")
+        hdr.setObjectName("SectionTitle")
+        self.search_box = QLineEdit()
+        self.search_box.setPlaceholderText("Search help topics (e.g. data dir, COM port, OTA, WLED, bootloop, F1)...")
+        self.search_box.textChanged.connect(self._filter_sections)
+        top.addWidget(hdr)
+        top.addSpacing(12)
+        top.addWidget(self.search_box, 1)
+        root.addLayout(top)
+
+        # Split TOC + Content viewer
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.toc_list = QListWidget()
+        self.toc_list.setMinimumWidth(250)
+        self.toc_list.currentRowChanged.connect(self._render_selected_section)
+
+        self.viewer = QTextBrowser()
+        self.viewer.setObjectName("HelpViewer")
+        self.viewer.setOpenExternalLinks(True)
+
+        splitter.addWidget(self.toc_list)
+        splitter.addWidget(self.viewer)
+        splitter.setSizes([270, 670])
+        root.addWidget(splitter, 1)
+
+        # Bottom action buttons
+        bottom = QHBoxLayout()
+        open_file_btn = QPushButton("Open Help File (SPARKLET_HELP.md)")
+        open_file_btn.clicked.connect(self._open_help_file_externally)
+        copy_btn = QPushButton("Copy Current Section")
+        copy_btn.clicked.connect(self._copy_current_section)
+        close_btn = QPushButton("Close")
+        close_btn.setObjectName("CobaltButton")
+        close_btn.clicked.connect(self.accept)
+        bottom.addWidget(open_file_btn)
+        bottom.addWidget(copy_btn)
+        bottom.addStretch()
+        bottom.addWidget(close_btn)
+        root.addLayout(bottom)
+
+        self._populate_toc(select_id=initial_section_id)
+
+    def _populate_toc(self, select_id: str | None = None) -> None:
+        self.toc_list.blockSignals(True)
+        self.toc_list.clear()
+        target_row = 0
+        for idx, sec in enumerate(self._visible_sections):
+            item = QListWidgetItem(sec.title)
+            item.setToolTip(sec.summary)
+            self.toc_list.addItem(item)
+            if select_id and sec.id == select_id:
+                target_row = idx
+        self.toc_list.blockSignals(False)
+        if self._visible_sections:
+            self.toc_list.setCurrentRow(target_row)
+            self._render_selected_section(target_row)
+        else:
+            p = self.palette_cfg
+            self.viewer.setHtml(
+                render_help_html(
+                    "# No Matching Help Topics\n\nTry a shorter keyword such as `COM`, `data dir`, `catalog`, `OTA`, `NVS`, or `F1`.",
+                    is_dark=p.is_dark,
+                    accent=p.cobalt,
+                    border=p.border,
+                    recessed=p.recessed,
+                    ink=p.ink,
+                    ink_muted=p.ink_muted,
+                )
+            )
+
+    def _filter_sections(self, text: str) -> None:
+        q = text.strip().lower()
+        if not q:
+            self._visible_sections = list(HELP_SECTIONS)
+        else:
+            self._visible_sections = [
+                sec
+                for sec in HELP_SECTIONS
+                if q in sec.title.lower() or q in sec.summary.lower() or q in sec.markdown.lower()
+            ]
+        self._populate_toc()
+
+    def _render_selected_section(self, row: int) -> None:
+        if row < 0 or row >= len(self._visible_sections):
+            return
+        sec = self._visible_sections[row]
+        p = self.palette_cfg
+        self.viewer.setHtml(
+            render_help_html(
+                sec.markdown,
+                is_dark=p.is_dark,
+                accent=p.cobalt,
+                border=p.border,
+                recessed=p.recessed,
+                ink=p.ink,
+                ink_muted=p.ink_muted,
+            )
+        )
+
+    def select_section(self, section_id: str) -> None:
+        self.search_box.clear()
+        self._visible_sections = list(HELP_SECTIONS)
+        self._populate_toc(select_id=section_id)
+
+    def _copy_current_section(self) -> None:
+        row = self.toc_list.currentRow()
+        if 0 <= row < len(self._visible_sections):
+            QApplication.clipboard().setText(self._visible_sections[row].markdown)
+
+    def _open_help_file_externally(self) -> None:
+        bundled = resolve_resource_path("docs/SPARKLET_HELP.md")
+        if bundled.is_file():
+            target = bundled
+        else:
+            base = self.data_dir if self.data_dir is not None else default_data_dir()
+            target = write_help_markdown_file(base / "SPARKLET_HELP.md")
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))
+
+
+class DataDirDialog(QDialog):
+    """Interactive Data Directory Manager opened by clicking the DATA DIR pill."""
+
+    def __init__(
+        self,
+        store: SparkletStore,
+        on_switch_dir: Callable[[Path, bool], None],
+        on_reset_default: Callable[[], None],
+        on_scan_bins: Callable[[], int],
+        on_open_help: Callable[[str], None],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.store = store
+        self._on_switch_dir = on_switch_dir
+        self._on_reset_default = on_reset_default
+        self._on_scan_bins = on_scan_bins
+        self._on_open_help = on_open_help
+
+        self.setWindowTitle("Sparklet Data Directory Manager")
+        self.resize(650, 420)
+
+        lay = QVBoxLayout(self)
+        lay.setSpacing(10)
+
+        hdr_row = QHBoxLayout()
+        hdr = QLabel("ACTIVE DATA DIRECTORY & STORAGE")
+        hdr.setObjectName("SectionTitle")
+        hdr_row.addWidget(hdr)
+        hdr_row.addStretch()
+        hdr_row.addWidget(make_help_circle_button(lambda: self._on_open_help("data_dir"), "Data Directory Help (F1)"))
+        lay.addLayout(hdr_row)
+
+        self.path_edit = QLineEdit(str(self.store.data_dir))
+        self.path_edit.setReadOnly(True)
+        lay.addWidget(self.path_edit)
+
+        self.mode_info = QLabel()
+        self.mode_info.setObjectName("MutedLabel")
+        self.mode_info.setWordWrap(True)
+        lay.addWidget(self.mode_info)
+
+        self.summary_box = QPlainTextEdit()
+        self.summary_box.setReadOnly(True)
+        self.summary_box.setMaximumHeight(165)
+        lay.addWidget(self.summary_box)
+
+        row1 = QHBoxLayout()
+        choose_btn = QPushButton("Choose Data Folder...")
+        choose_btn.setObjectName("PrimaryButton")
+        choose_btn.clicked.connect(self._choose_folder)
+        scan_btn = QPushButton("Scan Folder for .bin Files")
+        scan_btn.setObjectName("CobaltButton")
+        scan_btn.clicked.connect(self._scan_bins)
+        row1.addWidget(choose_btn)
+        row1.addWidget(scan_btn)
+        lay.addLayout(row1)
+
+        row2 = QHBoxLayout()
+        open_btn = QPushButton("Open in File Explorer")
+        open_btn.clicked.connect(self._open_explorer)
+        self.reset_btn = QPushButton("Reset to Default Directory")
+        self.reset_btn.clicked.connect(self._reset_default)
+        close_btn = QPushButton("Close")
+        close_btn.clicked.connect(self.accept)
+        row2.addWidget(open_btn)
+        row2.addWidget(self.reset_btn)
+        row2.addStretch()
+        row2.addWidget(close_btn)
+        lay.addLayout(row2)
+
+        f1 = QShortcut(QKeySequence(Qt.Key.Key_F1), self)
+        f1.activated.connect(lambda: self._on_open_help("data_dir"))
+
+        self._refresh_info()
+
+    def _refresh_info(self) -> None:
+        info = inspect_data_dir(self.store.data_dir)
+        self.path_edit.setText(str(self.store.data_dir))
+        default_dir = default_data_dir(self.store.is_portable)
+        kind = "Custom Directory" if self.store.is_custom_data_dir else ("Default Portable" if self.store.is_portable else "Default Installed")
+        self.mode_info.setText(f"Mode: {kind}  •  Default location: {default_dir}")
+        self.reset_btn.setEnabled(self.store.is_custom_data_dir)
+
+        cat_desc = (
+            f"{Path(info['catalog_file']).name} ({info['catalog_entries']} builds)"
+            if info["catalog_file"]
+            else "None in this folder (using bundled Sparklet DB)"
+        )
+        lines = [
+            f"Config file (config.json):           {'Found' if info['has_config'] else 'Not created yet'}",
+            f"Catalog database in folder:          {cat_desc}",
+            f"Manual firmware profiles:            {info['manual_count']}",
+            f"Flash mission history entries:       {info['history_count']}",
+            f"Offline Field Kit cache:             {info['field_kit_files']} file(s) ({info['field_kit_kb']} KB)",
+            f"Local .bin images detected:          {len(info['local_bins'])}",
+        ]
+        if info["local_bins"]:
+            lines.append("")
+            lines.append("Detected .bin files (click 'Scan Folder for .bin Files' to import):")
+            for p in info["local_bins"][:8]:
+                lines.append(f"  • {Path(p).name}")
+            if len(info["local_bins"]) > 8:
+                lines.append(f"  … and {len(info['local_bins']) - 8} more")
+        self.summary_box.setPlainText("\n".join(lines))
+
+    def _choose_folder(self) -> None:
+        chosen = QFileDialog.getExistingDirectory(
+            self,
+            "Select Sparklet Data Directory",
+            str(self.store.data_dir),
+        )
+        if not chosen:
+            return
+        target = Path(chosen).resolve()
+        if target == self.store.data_dir.resolve():
+            return
+
+        target_info = inspect_data_dir(target)
+        copy_missing = False
+        cur_info = inspect_data_dir(self.store.data_dir)
+        cur_has_data = cur_info["has_config"] or cur_info["manual_count"] > 0 or cur_info["history_count"] > 0 or cur_info["field_kit_files"] > 0
+        target_has_data = bool(
+            target_info["has_config"]
+            or target_info["catalog_file"]
+            or target_info["manual_count"] > 0
+            or target_info["history_count"] > 0
+            or target_info["field_kit_files"] > 0
+            or target_info["local_bins"]
+        )
+
+        if target_has_data:
+            preview = (
+                f"Target folder contains existing data:\n"
+                f"• Catalog: {target_info['catalog_entries']} builds\n"
+                f"• Manual profiles: {target_info['manual_count']}\n"
+                f"• Mission history: {target_info['history_count']}\n"
+                f"• Field Kit cache: {target_info['field_kit_files']} file(s)\n"
+                f"• Local .bin files: {len(target_info['local_bins'])}\n\n"
+                f"Switch Sparklet to use this folder directly?"
+            )
+            if QMessageBox.question(self, "Switch Data Directory", preview) != QMessageBox.StandardButton.Yes:
+                return
+        elif cur_has_data:
+            ans = QMessageBox.question(
+                self,
+                "Migrate Existing Data?",
+                "The selected folder does not contain Sparklet data yet.\n\n"
+                "Copy your current settings, manual profiles, history, and Field Kit cache into the new folder?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No | QMessageBox.StandardButton.Cancel,
+            )
+            if ans == QMessageBox.StandardButton.Cancel:
+                return
+            copy_missing = ans == QMessageBox.StandardButton.Yes
+
+        self._on_switch_dir(target, copy_missing)
+        self.store = self.parent().store  # type: ignore[union-attr]
+        self._refresh_info()
+
+    def _scan_bins(self) -> None:
+        added = self._on_scan_bins()
+        self._refresh_info()
+        if added > 0:
+            QMessageBox.information(self, "Local .bin Scan", f"Imported {added} new .bin firmware file(s) from the Data Directory into your Catalog!")
+        else:
+            QMessageBox.information(
+                self,
+                "Local .bin Scan",
+                "No new .bin files found (any existing .bin files are already in your catalog, or place .bin files in this folder or its 'firmware/' subfolder).",
+            )
+
+    def _open_explorer(self) -> None:
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.store.data_dir)))
+
+    def _reset_default(self) -> None:
+        self._on_reset_default()
+        self.store = self.parent().store  # type: ignore[union-attr]
+        self._refresh_info()
+
+
+class CatalogManagerDialog(QDialog):
+    """Interactive Catalog Source & Status dialog opened by clicking the CATALOG pill."""
+
+    def __init__(
+        self,
+        catalog_mgr: CatalogManager,
+        total_catalog: int,
+        total_manual: int,
+        categories_summary: str,
+        on_open_tab: Callable[[], None],
+        on_sync_live: Callable[[], None],
+        on_load_local_file: Callable[[], None],
+        on_import_manifest_url: Callable[[], None],
+        on_reset_bundled: Callable[[], None],
+        on_open_help: Callable[[str], None],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._on_open_help = on_open_help
+        self.setWindowTitle("Sparklet Firmware Catalog Manager")
+        self.resize(620, 390)
+
+        lay = QVBoxLayout(self)
+        lay.setSpacing(10)
+
+        hdr_row = QHBoxLayout()
+        hdr = QLabel("FIRMWARE CATALOG DATABASE & SOURCES")
+        hdr.setObjectName("SectionTitle")
+        hdr_row.addWidget(hdr)
+        hdr_row.addStretch()
+        hdr_row.addWidget(make_help_circle_button(lambda: self._on_open_help("catalog"), "Firmware Catalog Help (F1)"))
+        lay.addLayout(hdr_row)
+
+        info_box = QPlainTextEdit()
+        info_box.setReadOnly(True)
+        info_box.setMaximumHeight(155)
+        info_box.setPlainText(
+            f"Active Catalog:      {catalog_mgr.active_source_label}\n"
+            f"Source Path / URL:   {catalog_mgr.active_source_path or 'Bundled database'}\n"
+            f"Last Generated:      {catalog_mgr.generated_at or 'N/A'}\n"
+            f"Curated Builds:      {total_catalog}\n"
+            f"Manual / Local:      {total_manual}\n"
+            f"Categories:          {categories_summary}"
+        )
+        lay.addWidget(info_box)
+
+        row1 = QHBoxLayout()
+        browse_btn = QPushButton("Open Firmware Catalog Tab →")
+        browse_btn.setObjectName("PrimaryButton")
+        browse_btn.clicked.connect(lambda: (self.accept(), on_open_tab()))
+        sync_btn = QPushButton("↻ Sync Live DB from GitHub")
+        sync_btn.setObjectName("CobaltButton")
+        sync_btn.clicked.connect(lambda: (self.accept(), on_sync_live()))
+        row1.addWidget(browse_btn)
+        row1.addWidget(sync_btn)
+        lay.addLayout(row1)
+
+        row2 = QHBoxLayout()
+        load_json_btn = QPushButton("Load Local Catalog JSON...")
+        load_json_btn.clicked.connect(lambda: (self.accept(), on_load_local_file()))
+        manifest_btn = QPushButton("Import manifest.json URL...")
+        manifest_btn.clicked.connect(lambda: (self.accept(), on_import_manifest_url()))
+        reset_btn = QPushButton("Reset to Bundled DB")
+        reset_btn.clicked.connect(lambda: (self.accept(), on_reset_bundled()))
+        row2.addWidget(load_json_btn)
+        row2.addWidget(manifest_btn)
+        row2.addWidget(reset_btn)
+        lay.addLayout(row2)
+
+        close_row = QHBoxLayout()
+        close_row.addStretch()
+        close_btn = QPushButton("Close")
+        close_btn.clicked.connect(self.accept)
+        close_row.addWidget(close_btn)
+        lay.addLayout(close_row)
+
+        f1 = QShortcut(QKeySequence(Qt.Key.Key_F1), self)
+        f1.activated.connect(lambda: self._on_open_help("catalog"))
 
 
 class ManualProfileDialog(QDialog):
     """Add custom single-file or multi-part ESP32 firmware profile by hand."""
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, on_open_help: Callable[[str], None] | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Add Manual ESP32 Firmware Resource")
         self.resize(620, 460)
         layout = QVBoxLayout(self)
+
+        if on_open_help:
+            hdr_row = QHBoxLayout()
+            lbl = QLabel("CUSTOM SINGLE OR MULTI-PART PROFILE")
+            lbl.setObjectName("SectionTitle")
+            hdr_row.addWidget(lbl)
+            hdr_row.addStretch()
+            hdr_row.addWidget(make_help_circle_button(lambda: on_open_help("catalog"), "Manual Profile Help (F1)"))
+            layout.addLayout(hdr_row)
+            f1 = QShortcut(QKeySequence(Qt.Key.Key_F1), self)
+            f1.activated.connect(lambda: on_open_help("catalog"))
 
         form = QFormLayout()
         self.name_edit = QLineEdit()
         self.name_edit.setPlaceholderText("e.g. Custom ESP32-S3 Sensor Node")
         self.version_edit = QLineEdit("custom")
         self.chip_combo = QComboBox()
-        self.chip_combo.addItems(["ESP32", "ESP32-S3", "ESP32-C3", "ESP32-C6", "ESP32-S2", "ESP32-C2", "ESP32-H2", "ESP32-P4", "ESP8266"])
+        self.chip_combo.addItems(["ESP32", "ESP32-S3", "ESP32-C3", "ESP32-C6", "ESP32-C5", "ESP32-S2", "ESP32-C2", "ESP32-H2", "ESP32-P4", "ESP8266"])
         self.board_combo = QComboBox()
         self.board_combo.addItems([b for b in DEFAULT_BOARD_MODELS if b != "All Boards"])
         self.summary_edit = QLineEdit()
@@ -526,9 +979,14 @@ class ManualProfileDialog(QDialog):
 
 
 class SparkletMainWindow(QMainWindow):
-    def __init__(self, is_portable: bool = False, initial_deeplink: str | None = None) -> None:
+    def __init__(
+        self,
+        is_portable: bool = False,
+        initial_deeplink: str | None = None,
+        cli_data_dir: str | None = None,
+    ) -> None:
         super().__init__()
-        self.store = SparkletStore(portable=is_portable)
+        self.store = SparkletStore(portable=is_portable, cli_data_dir=cli_data_dir)
         self.catalog_mgr = CatalogManager(self.store)
         self.config = self.store.load_config()
         self.is_dark = bool(self.config.get("dark_mode", False))
@@ -546,6 +1004,7 @@ class SparkletMainWindow(QMainWindow):
         self.batch_success_count = 0
         self.active_worker: TaskWorker | None = None
         self.serial_thread: SerialMonitorThread | None = None
+        self._help_dialog: HelpDialog | None = None
 
         mode_label = "Portable Edition" if self.store.is_portable else "Windows 11 Installed"
         self.setWindowTitle(f"Sparklet v{__version__} — {mode_label}")
@@ -553,6 +1012,7 @@ class SparkletMainWindow(QMainWindow):
         self.setMinimumSize(980, 680)
 
         self._build_ui(mode_label)
+        self._setup_shortcuts()
         self._apply_theme()
         self._load_initial_data()
         self._refresh_ports()
@@ -579,21 +1039,38 @@ class SparkletMainWindow(QMainWindow):
 
         top_bar = QHBoxLayout()
         top_bar.setContentsMargins(2, 0, 2, 0)
-        self.mode_pill = QLabel(f"DATA DIR: {self.store.data_dir}")
-        self.mode_pill.setObjectName("BadgePill")
-        self.db_status_pill = QLabel("CATALOG: LOADING...")
-        self.db_status_pill.setObjectName("BadgePill")
+        top_bar.setSpacing(6)
+
+        self.mode_pill = QPushButton(f"DATA DIR: {self.store.data_dir}")
+        self.mode_pill.setObjectName("BadgePillBtn")
+        self.mode_pill.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.mode_pill.setToolTip("Click to change Data Directory, inspect stored data, scan .bin files, or open folder")
+        self.mode_pill.clicked.connect(self._open_data_dir_dialog)
+
+        self.db_status_pill = QPushButton("CATALOG: LOADING...")
+        self.db_status_pill.setObjectName("BadgePillBtn")
+        self.db_status_pill.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.db_status_pill.setToolTip("Click to manage firmware catalog source, load a local JSON catalog, or browse catalog")
+        self.db_status_pill.clicked.connect(self._open_catalog_manager_dialog)
+
         top_bar.addWidget(self.mode_pill)
         top_bar.addWidget(self.db_status_pill)
         top_bar.addStretch()
 
         self.sync_btn = QPushButton("↻ Sync Live DB")
         self.sync_btn.setObjectName("CobaltButton")
+        self.sync_btn.setToolTip("Fetch the latest ESP32 firmware catalog from GitHub (Ctrl+Shift+S)")
         self.sync_btn.clicked.connect(self._sync_catalog)
         self.theme_btn = QPushButton("☀ Lab Day / ☾ Orbit Night")
+        self.theme_btn.setToolTip("Toggle Light / Dark theme (Ctrl+D)")
         self.theme_btn.clicked.connect(self._toggle_theme)
+        self.help_btn = make_help_circle_button(
+            self._open_help_for_current_tab,
+            "Open Sparklet Complete Help Manual (F1)",
+        )
         top_bar.addWidget(self.sync_btn)
         top_bar.addWidget(self.theme_btn)
+        top_bar.addWidget(self.help_btn)
         header_lay.addLayout(top_bar)
         root.addWidget(header_wrap)
 
@@ -606,7 +1083,20 @@ class SparkletMainWindow(QMainWindow):
 
         self.status_bar = QStatusBar()
         self.setStatusBar(self.status_bar)
-        self.status_bar.showMessage("Sparklet Observatory ready — plug in an ESP32/ESP8266 over USB-C.")
+        self.status_bar.showMessage("Sparklet Observatory ready — plug in an ESP32/ESP8266 over USB-C. Press F1 or click (?) for Help.")
+
+    def _setup_shortcuts(self) -> None:
+        f1 = QShortcut(QKeySequence(Qt.Key.Key_F1), self)
+        f1.setContext(Qt.ShortcutContext.ApplicationShortcut)
+        f1.activated.connect(self._open_help_for_current_tab)
+
+        QShortcut(QKeySequence("Ctrl+1"), self).activated.connect(lambda: self.tabs.setCurrentIndex(0))
+        QShortcut(QKeySequence("Ctrl+2"), self).activated.connect(lambda: self.tabs.setCurrentIndex(1))
+        QShortcut(QKeySequence("Ctrl+3"), self).activated.connect(lambda: self.tabs.setCurrentIndex(2))
+        QShortcut(QKeySequence("Ctrl+F"), self).activated.connect(self._jump_to_catalog_search)
+        QShortcut(QKeySequence("Ctrl+R"), self).activated.connect(self._refresh_ports)
+        QShortcut(QKeySequence("Ctrl+Shift+S"), self).activated.connect(self._sync_catalog)
+        QShortcut(QKeySequence("Ctrl+D"), self).activated.connect(self._toggle_theme)
 
     def _card(self, title: str, object_name: str = "PanelCard") -> tuple[QFrame, QVBoxLayout]:
         frame = QFrame()
@@ -737,7 +1227,7 @@ class SparkletMainWindow(QMainWindow):
 
         prof_card, prof_lay = self._card("Active Firmware Profile & Segments", "PanelCard")
         self.selected_title = QLabel("No firmware selected — pick a build from tab 02 or load a local .bin")
-        self.selected_title.setStyleSheet("font-weight: 700; font-size: 14px;")
+        self.selected_title.setStyleSheet("font-weight: 600; font-size: 11pt;")
         self.selected_title.setWordWrap(True)
         self.selected_meta = QLabel("")
         self.selected_meta.setObjectName("MutedLabel")
@@ -806,39 +1296,52 @@ class SparkletMainWindow(QMainWindow):
 
         filter_bar = QHBoxLayout()
         self.search_edit = QLineEdit()
-        self.search_edit.setPlaceholderText("Search 39+ ESP32 builds (WLED, Meshtastic, Bruce, Marauder, Tasmota, MicroPython)...")
+        self.search_edit.setPlaceholderText(
+            "Search 90+ ESP32 builds (WLED, CircuitPython, MicroPython, Meshtastic, MeshCore, ESPHome, Tasmota, ESPresense, FluidNC, BlueRetro, XiaoZhi, Bruce)..."
+        )
         self.search_edit.textChanged.connect(self._render_catalog_table)
 
         self.chip_filter = QComboBox()
-        self.chip_filter.addItems(["All Chips", "ESP32", "ESP32-S3", "ESP32-C3", "ESP32-C6", "ESP32-S2", "ESP8266"])
+        self.chip_filter.addItems(["All Chips", "ESP32", "ESP32-S3", "ESP32-C3", "ESP32-C6", "ESP32-C5", "ESP32-S2", "ESP8266"])
         self.chip_filter.currentIndexChanged.connect(self._render_catalog_table)
 
         self.board_filter = QComboBox()
         self.board_filter.addItems(DEFAULT_BOARD_MODELS)
         self.board_filter.currentIndexChanged.connect(self._render_catalog_table)
 
+        self.category_filter = QComboBox()
+        self.category_filter.addItem("All Categories")
+        self.category_filter.currentIndexChanged.connect(self._render_catalog_table)
+
         filter_bar.addWidget(self.search_edit, 2)
         filter_bar.addWidget(self.chip_filter)
         filter_bar.addWidget(self.board_filter)
+        filter_bar.addWidget(self.category_filter)
         lay.addLayout(filter_bar)
 
         action_bar = QHBoxLayout()
         add_manual_btn = QPushButton("+ Add Manual Firmware")
         add_manual_btn.setObjectName("PrimaryButton")
         add_manual_btn.clicked.connect(self._add_manual_firmware)
-        import_manifest_btn = QPushButton("Import ESP Web Tools manifest.json")
+        import_manifest_btn = QPushButton("Import manifest.json")
         import_manifest_btn.clicked.connect(self._import_manifest_url)
-        pin_btn = QPushButton("Pin Selected to Offline Field Kit")
+        pin_btn = QPushButton("Pin to Field Kit")
         pin_btn.setObjectName("JadeButton")
         pin_btn.clicked.connect(self._pin_selected_catalog)
+        visit_btn = QPushButton("Project Website ↗")
+        visit_btn.clicked.connect(self._open_selected_project_url)
         select_flash_btn = QPushButton("Load into Flash Deck →")
         select_flash_btn.setObjectName("CobaltButton")
         select_flash_btn.clicked.connect(self._load_catalog_selection_to_deck)
-        self.cache_badge = QLabel("Field Kit Cache: 0 KB")
-        self.cache_badge.setObjectName("BadgePill")
+        self.cache_badge = QPushButton("Field Kit Cache: 0 KB")
+        self.cache_badge.setObjectName("BadgePillBtn")
+        self.cache_badge.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.cache_badge.setToolTip("Click to open Field Kit offline cache folder or clear cached binaries")
+        self.cache_badge.clicked.connect(self._manage_field_kit_cache)
         action_bar.addWidget(add_manual_btn)
         action_bar.addWidget(import_manifest_btn)
         action_bar.addWidget(pin_btn)
+        action_bar.addWidget(visit_btn)
         action_bar.addWidget(select_flash_btn)
         action_bar.addStretch()
         action_bar.addWidget(self.cache_badge)
@@ -1024,19 +1527,216 @@ class SparkletMainWindow(QMainWindow):
         return self.manual_entries + self.catalog_entries
 
     def _load_initial_data(self) -> None:
+        self.mode_pill.setText(f"DATA DIR: {self.store.data_dir}")
         entries, label = self.catalog_mgr.load_initial_entries()
         self.catalog_entries = entries
         self.db_status_pill.setText(f"CATALOG: {label.upper()}")
+        self._refresh_category_filter()
         self._render_catalog_table()
         self._render_history_table()
         self._update_cache_badge()
         if self._all_entries():
             self._select_entry(self._all_entries()[0])
-        self._append_log(f"Sparklet v{__version__} initialized ({'Portable' if self.store.is_portable else 'Windows 11 Installed'}) — {label}.")
+        self._append_log(
+            f"Sparklet v{__version__} initialized ({'Portable' if self.store.is_portable else 'Windows 11 Installed'}) "
+            f"— Data Dir: {self.store.data_dir} — {label}."
+        )
+
+    def _refresh_category_filter(self) -> None:
+        prev = self.category_filter.currentText() if hasattr(self, "category_filter") else "All Categories"
+        cats = sorted({str(e.get("category", "General")) for e in self._all_entries() if e.get("category")})
+        self.category_filter.blockSignals(True)
+        self.category_filter.clear()
+        self.category_filter.addItem("All Categories")
+        for c in cats:
+            self.category_filter.addItem(c)
+        idx = self.category_filter.findText(prev)
+        self.category_filter.setCurrentIndex(idx if idx >= 0 else 0)
+        self.category_filter.blockSignals(False)
 
     def _update_cache_badge(self) -> None:
         kb = self.store.total_cache_bytes() // 1024
         self.cache_badge.setText(f"Field Kit Cache: {kb} KB")
+
+    # --- Help, Data Dir & Catalog Manager Actions ---
+
+    def _open_help(self, section_id: str = "quick_start") -> None:
+        if self._help_dialog is None:
+            self._help_dialog = HelpDialog(
+                self.palette_cfg,
+                initial_section_id=section_id,
+                data_dir=self.store.data_dir,
+                parent=self,
+            )
+        else:
+            self._help_dialog.palette_cfg = self.palette_cfg
+            self._help_dialog.data_dir = self.store.data_dir
+            self._help_dialog.select_section(section_id)
+        self._help_dialog.show()
+        self._help_dialog.raise_()
+        self._help_dialog.activateWindow()
+
+    def _open_help_for_current_tab(self) -> None:
+        tab_sections = {0: "flash_deck", 1: "catalog", 2: "serial_and_oscilloscope"}
+        self._open_help(tab_sections.get(self.tabs.currentIndex(), "quick_start"))
+
+    def _jump_to_catalog_search(self) -> None:
+        self.tabs.setCurrentIndex(1)
+        self.search_edit.setFocus()
+        self.search_edit.selectAll()
+
+    def _open_data_dir_dialog(self) -> None:
+        dlg = DataDirDialog(
+            store=self.store,
+            on_switch_dir=self._switch_data_dir,
+            on_reset_default=self._reset_data_dir,
+            on_scan_bins=self._scan_data_dir_bins,
+            on_open_help=self._open_help,
+            parent=self,
+        )
+        dlg.exec()
+
+    def _switch_data_dir(self, target_dir: Path, copy_missing: bool) -> None:
+        target = target_dir.expanduser().resolve()
+        if copy_missing:
+            copied = self.store.copy_data_to(target, overwrite=False)
+            self._append_log(f"Copied {copied} file(s) to new Data Dir: {target}")
+        save_custom_data_dir(target, portable=self.store.is_portable)
+        self._reload_from_store(SparkletStore(data_dir=target, portable=self.store.is_portable))
+
+    def _reset_data_dir(self) -> None:
+        save_custom_data_dir(None, portable=self.store.is_portable)
+        default_dir = default_data_dir(self.store.is_portable)
+        self._reload_from_store(SparkletStore(data_dir=default_dir, portable=self.store.is_portable))
+
+    def _reload_from_store(self, new_store: SparkletStore) -> None:
+        self.store = new_store
+        self.catalog_mgr = CatalogManager(self.store)
+        self.config = self.store.load_config()
+        self.is_dark = bool(self.config.get("dark_mode", self.is_dark))
+        self.webhook_edit.setText(str(self.config.get("webhook_url", "")))
+        self.manual_entries = self.store.load_manual_resources()
+        self.history_entries = self.store.load_history()
+        self._apply_theme()
+        self._load_initial_data()
+        self._append_log(f"Switched active Data Dir -> {self.store.data_dir} ★")
+
+    def _scan_data_dir_bins(self) -> int:
+        existing_paths = {
+            str(Path(str(e.get("downloadUrl", ""))).resolve())
+            for e in self.manual_entries
+            if e.get("downloadUrl") and not str(e.get("downloadUrl", "")).lower().startswith(("http://", "https://"))
+        }
+        added = 0
+        for bin_path in self.store.scan_local_bins():
+            resolved = str(bin_path.resolve())
+            if resolved in existing_paths:
+                continue
+            try:
+                info = analyze_esp_binary(bin_path.read_bytes())
+                offset = "0x0" if info.is_merged_factory else "0x10000"
+                entry = {
+                    "id": f"dirbin-{int(time.time())}-{added}",
+                    "name": info.project_name or bin_path.stem,
+                    "version": info.app_version or "local",
+                    "chip": info.chip_from_header or "ESP32",
+                    "boardModel": "Generic DevKit",
+                    "category": "Local .bin",
+                    "summary": f"{info.summary_line()} (from Data Dir: {bin_path.name})",
+                    "flashOffset": offset,
+                    "downloadUrl": resolved,
+                    "parts": [{"label": "Merged Factory" if offset == "0x0" else "Application", "flashOffset": offset, "downloadUrl": resolved}],
+                    "manual": True,
+                }
+                self.manual_entries.insert(0, entry)
+                existing_paths.add(resolved)
+                added += 1
+            except Exception:
+                continue
+        if added > 0:
+            self.store.save_manual_resources(self.manual_entries)
+            self._refresh_category_filter()
+            self._render_catalog_table()
+            self._append_log(f"Imported {added} local .bin file(s) from {self.store.data_dir} ★")
+        return added
+
+    def _open_catalog_manager_dialog(self) -> None:
+        cats = sorted({str(e.get("category", "General")) for e in self._all_entries() if e.get("category")})
+        dlg = CatalogManagerDialog(
+            catalog_mgr=self.catalog_mgr,
+            total_catalog=len(self.catalog_entries),
+            total_manual=len(self.manual_entries),
+            categories_summary=", ".join(cats) if cats else "None",
+            on_open_tab=self._jump_to_catalog_search,
+            on_sync_live=self._sync_catalog,
+            on_load_local_file=self._load_local_catalog_file,
+            on_import_manifest_url=self._import_manifest_url,
+            on_reset_bundled=self._reset_to_bundled_catalog,
+            on_open_help=self._open_help,
+            parent=self,
+        )
+        dlg.exec()
+
+    def _load_local_catalog_file(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Load Local Sparklet Catalog or ESP Web Tools Manifest",
+            str(self.store.data_dir),
+            "Catalog / Manifest JSON (*.json);;All Files (*.*)",
+        )
+        if not path:
+            return
+        try:
+            entries, label = self.catalog_mgr.load_local_catalog_file(path)
+            self.catalog_entries = entries
+            self.db_status_pill.setText(f"CATALOG: {label.upper()}")
+            self._refresh_category_filter()
+            self._render_catalog_table()
+            if self._all_entries():
+                self._select_entry(self._all_entries()[0])
+            self.tabs.setCurrentIndex(1)
+            self._append_log(f"Loaded local catalog '{Path(path).name}' ({len(entries)} builds) ★")
+        except Exception as exc:
+            QMessageBox.critical(self, "Catalog Load Failed", str(exc))
+
+    def _reset_to_bundled_catalog(self) -> None:
+        entries, label = self.catalog_mgr.reset_to_bundled_catalog()
+        self.catalog_entries = entries
+        self.db_status_pill.setText(f"CATALOG: {label.upper()}")
+        self._refresh_category_filter()
+        self._render_catalog_table()
+        if self._all_entries():
+            self._select_entry(self._all_entries()[0])
+        self._append_log(f"Restored bundled catalog — {label} ★")
+
+    def _manage_field_kit_cache(self) -> None:
+        kb = self.store.total_cache_bytes() // 1024
+        msg = QMessageBox(self)
+        msg.setWindowTitle("Offline Field Kit Cache")
+        msg.setText(f"Cache directory:\n{self.store.cache_dir}\n\nCached size: {kb} KB")
+        open_btn = msg.addButton("Open Cache Folder", QMessageBox.ButtonRole.ActionRole)
+        clear_btn = msg.addButton("Clear Cache", QMessageBox.ButtonRole.DestructiveRole)
+        msg.addButton("Close", QMessageBox.ButtonRole.RejectRole)
+        msg.exec()
+        clicked = msg.clickedButton()
+        if clicked == open_btn:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.store.cache_dir)))
+        elif clicked == clear_btn:
+            removed = self.store.clear_field_kit_cache()
+            self._update_cache_badge()
+            self._render_catalog_table()
+            self._append_log(f"Cleared {removed} cached Field Kit binary file(s).")
+
+    def _open_selected_project_url(self) -> None:
+        row = self.catalog_table.currentRow()
+        if row < 0 or row >= len(self._filtered_entries):
+            QMessageBox.information(self, "Project Website", "Select a firmware build in the catalog first.")
+            return
+        url = str(self._filtered_entries[row].get("projectUrl", "")).strip()
+        if not url:
+            QMessageBox.information(self, "Project Website", "This manual/local profile does not have a project website URL.")
+            return
+        QDesktopServices.openUrl(QUrl(url))
 
     def _refresh_ports(self) -> None:
         prev = self.port_combo.currentData()
@@ -1058,17 +1758,21 @@ class SparkletMainWindow(QMainWindow):
         q = self.search_edit.text().strip().lower()
         chip_f = self.chip_filter.currentText()
         board_f = self.board_filter.currentText()
+        cat_f = self.category_filter.currentText() if hasattr(self, "category_filter") else "All Categories"
 
         self._filtered_entries: list[dict[str, Any]] = []
         for entry in self._all_entries():
             chip = str(entry.get("chip", "ESP32"))
             board = str(entry.get("boardModel", "Generic DevKit"))
-            hay = " ".join(str(entry.get(k, "")) for k in ("name", "version", "chip", "boardModel", "category", "summary")).lower()
+            cat = str(entry.get("category", "General"))
+            hay = " ".join(str(entry.get(k, "")) for k in ("name", "version", "chip", "boardModel", "category", "summary", "projectUrl")).lower()
             if q and q not in hay:
                 continue
             if chip_f != "All Chips" and chip.upper() != chip_f.upper():
                 continue
             if board_f != "All Boards" and board.lower() != board_f.lower():
+                continue
+            if cat_f != "All Categories" and cat.lower() != cat_f.lower():
                 continue
             self._filtered_entries.append(entry)
 
@@ -1119,13 +1823,14 @@ class SparkletMainWindow(QMainWindow):
             entries, label = result
             self.catalog_entries = entries
             self.db_status_pill.setText(f"CATALOG: {label.upper()}")
+            self._refresh_category_filter()
             self._render_catalog_table()
             self._append_log(f"{label} ★")
 
         self._run_worker(_job, _done)
 
     def _add_manual_firmware(self) -> None:
-        dlg = ManualProfileDialog(self)
+        dlg = ManualProfileDialog(self, on_open_help=self._open_help)
         if dlg.exec() == QDialog.DialogCode.Accepted:
             entry = dlg.build_entry()
             if not entry:
@@ -1133,6 +1838,7 @@ class SparkletMainWindow(QMainWindow):
                 return
             self.manual_entries.insert(0, entry)
             self.store.save_manual_resources(self.manual_entries)
+            self._refresh_category_filter()
             self._render_catalog_table()
             self._select_entry(entry)
             self.tabs.setCurrentIndex(0)
@@ -1377,7 +2083,18 @@ class SparkletMainWindow(QMainWindow):
             return
         dlg = QDialog(self)
         dlg.setWindowTitle("Wi-Fi OTA Upload (ArduinoOTA / WLED / Tasmota)")
-        form = QFormLayout(dlg)
+        outer = QVBoxLayout(dlg)
+        hdr_row = QHBoxLayout()
+        hdr_lbl = QLabel("WI-FI OTA UPLOAD")
+        hdr_lbl.setObjectName("SectionTitle")
+        hdr_row.addWidget(hdr_lbl)
+        hdr_row.addStretch()
+        hdr_row.addWidget(make_help_circle_button(lambda: self._open_help("wifi_ota_and_sharing"), "Wi-Fi OTA Help (F1)"))
+        outer.addLayout(hdr_row)
+        f1 = QShortcut(QKeySequence(Qt.Key.Key_F1), dlg)
+        f1.activated.connect(lambda: self._open_help("wifi_ota_and_sharing"))
+
+        form = QFormLayout()
         mode_cb = QComboBox()
         mode_cb.addItems(["ArduinoOTA (UDP/TCP :3232)", "HTTP Multipart OTA (/update)"])
         host_ed = QLineEdit("192.168.4.1")
@@ -1393,10 +2110,11 @@ class SparkletMainWindow(QMainWindow):
         form.addRow("HTTP Path:", path_ed)
         form.addRow("OTA Password (optional):", pwd_ed)
         mode_cb.currentIndexChanged.connect(lambda idx: port_sp.setValue(3232 if idx == 0 else 80))
+        outer.addLayout(form)
         btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         btns.accepted.connect(dlg.accept)
         btns.rejected.connect(dlg.reject)
-        form.addRow(btns)
+        outer.addWidget(btns)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
 

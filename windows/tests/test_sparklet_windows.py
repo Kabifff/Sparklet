@@ -350,7 +350,21 @@ class SparkletWindowsTests(unittest.TestCase):
             store = SparkletStore(data_dir=Path(tmp), portable=True)
             mgr = CatalogManager(store)
             entries, label = mgr.load_initial_entries()
-            self.assertGreaterEqual(len(entries), 30, f"Expected bundled catalog entries, got: {label}")
+            self.assertGreaterEqual(len(entries), 80, f"Expected expanded 80+ bundled catalog entries, got: {label}")
+            ids = {e["id"] for e in entries}
+            for expected_id in (
+                "circuitpython-esp32-s3",
+                "meshcore-heltec-v3",
+                "espresense-esp32",
+                "openmqttgateway-esp32-ble",
+                "opendtu-esp32",
+                "pixelit-esp32-generic",
+                "blueretro-hw1-universal",
+                "fluidnc-esp32-wifi",
+                "xiaozhi-bread-compact-wifi",
+                "esphome-voice-s3-box-3",
+            ):
+                self.assertIn(expected_id, ids, f"Missing expected project {expected_id} in catalog")
             self.assertEqual(parse_offset_int("0x10000"), 0x10000)
             self.assertTrue(resolved_segments(entries[0]))
 
@@ -358,6 +372,88 @@ class SparkletWindowsTests(unittest.TestCase):
         with zipfile.ZipFile(buf, "w") as zf:
             zf.writestr("nested/firmware-esp32s3.bin", b"HELLO_ESP32")
         self.assertEqual(extract_zip_entry(buf.getvalue(), r"esp32s3\.bin$"), b"HELLO_ESP32")
+
+    def test_custom_data_dir_inspection_migration_and_local_catalog(self) -> None:
+        from sparklet_win.storage import inspect_data_dir
+
+        with tempfile.TemporaryDirectory() as src_tmp, tempfile.TemporaryDirectory() as dst_tmp:
+            src_dir = Path(src_tmp)
+            dst_dir = Path(dst_tmp)
+            store_a = SparkletStore(data_dir=src_dir, portable=True)
+            store_a.save_config({"dark_mode": True})
+            store_a.save_manual_resources([{"id": "m1", "name": "My Local Build"}])
+            (src_dir / "custom_fw.bin").write_bytes(b"\xE9\x03\x02\x20" + b"\x00" * 64)
+
+            info_a = inspect_data_dir(src_dir)
+            self.assertTrue(info_a["has_config"])
+            self.assertEqual(info_a["manual_count"], 1)
+            self.assertEqual(len(info_a["local_bins"]), 1)
+            self.assertEqual(len(store_a.scan_local_bins()), 1)
+
+            copied = store_a.copy_data_to(dst_dir, overwrite=False)
+            self.assertGreaterEqual(copied, 2)
+            store_b = SparkletStore(data_dir=dst_dir, portable=True)
+            self.assertTrue(store_b.load_config().get("dark_mode"))
+            self.assertEqual(len(store_b.load_manual_resources()), 1)
+
+            # Local catalog loading and bundled reset
+            local_cat = dst_dir / "my-catalog.json"
+            local_cat.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 2,
+                        "catalogName": "Custom Bench DB",
+                        "entries": [
+                            {
+                                "id": "bench-1",
+                                "name": "Bench Firmware",
+                                "chip": "ESP32-S3",
+                                "flashOffset": "0x0",
+                                "downloadUrl": "https://example.com/bench.bin",
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            mgr = CatalogManager(store_b)
+            loaded, lbl = mgr.load_local_catalog_file(local_cat)
+            self.assertEqual(len(loaded), 1)
+            self.assertIn("Local DB", lbl)
+            restored, r_lbl = mgr.reset_to_bundled_catalog()
+            self.assertGreaterEqual(len(restored), 80)
+            self.assertIn("Bundled DB", r_lbl)
+
+    def test_smooth_typography_theme_and_help_manual(self) -> None:
+        from sparklet_win.help_content import HELP_SECTIONS, full_help_markdown, render_help_html
+        from sparklet_win.theme import OBSERVATORY_LIGHT, SPUTNIK_DARK, build_stylesheet
+
+        qss_light = build_stylesheet(OBSERVATORY_LIGHT, "Segoe UI")
+        qss_dark = build_stylesheet(SPUTNIK_DARK, "Segoe UI")
+        self.assertIn("font-size: 9.75pt;", qss_light)
+        self.assertNotIn("letter-spacing:", qss_light)
+        self.assertNotIn("Space Grotesk", qss_light)
+        self.assertIn("QPushButton#HelpCircleBtn", qss_light)
+        self.assertIn("QPushButton#BadgePillBtn", qss_dark)
+
+        self.assertGreaterEqual(len(HELP_SECTIONS), 10)
+        md = full_help_markdown()
+        self.assertIn("DATA DIR", md)
+        self.assertIn("F1", md)
+        self.assertIn("CircuitPython", md)
+        html = render_help_html(
+            HELP_SECTIONS[0].markdown,
+            is_dark=False,
+            accent=OBSERVATORY_LIGHT.cobalt,
+            border=OBSERVATORY_LIGHT.border,
+            recessed=OBSERVATORY_LIGHT.recessed,
+            ink=OBSERVATORY_LIGHT.ink,
+            ink_muted=OBSERVATORY_LIGHT.ink_muted,
+        )
+        self.assertIn("<h1", html)
+        self.assertIn("Sparklet", html)
+        help_file = Path(__file__).resolve().parent.parent.parent / "docs" / "SPARKLET_HELP.md"
+        self.assertTrue(help_file.is_file(), "docs/SPARKLET_HELP.md should exist")
 
 
 if __name__ == "__main__":

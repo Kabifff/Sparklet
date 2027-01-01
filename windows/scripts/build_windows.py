@@ -84,9 +84,9 @@ def _add_data_args(ico_path: Path) -> list[str]:
     sep = ";" if os.name == "nt" else ":"
     pairs = [
         (REPO_ROOT / "catalog" / "firmware-catalog.json", "catalog"),
+        (REPO_ROOT / "docs" / "SPARKLET_HELP.md", "docs"),
         (ico_path, "assets"),
         (REPO_ROOT / "app" / "src" / "main" / "res" / "font" / "righteous_regular.ttf", "assets/fonts"),
-        (REPO_ROOT / "app" / "src" / "main" / "res" / "font" / "space_grotesk_variable.ttf", "assets/fonts"),
         (REPO_ROOT / "LICENSE", "."),
     ]
     args: list[str] = []

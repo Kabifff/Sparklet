@@ -41,6 +41,7 @@ Name: "registeruri"; Description: "Register sparklet:// deep-link protocol for s
 
 [Files]
 Source: "..\dist\installed_stage\Sparklet\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\docs\SPARKLET_HELP.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]

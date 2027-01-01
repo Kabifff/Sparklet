@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
@@ -53,6 +54,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sparklet.app.SparkletUiState
@@ -83,6 +90,7 @@ import com.sparklet.app.ui.components.PartitionMapPanel
 import com.sparklet.app.ui.components.ProfileShareDialog
 import com.sparklet.app.ui.components.RetroPanelCard
 import com.sparklet.app.ui.components.RetroPushButton
+import com.sparklet.app.ui.components.SparkletHelpDialog
 import com.sparklet.app.ui.components.SparkletRocketEmblem
 import com.sparklet.app.ui.components.StatusJewelLamp
 import com.sparklet.app.ui.components.TelemetryMapDialog
@@ -213,6 +221,7 @@ fun SparkletMainScreen(
     var showTelemetryDialog by remember { mutableStateOf(false) }
     var showFsExtractorDialog by remember { mutableStateOf(false) }
     var showWebhookDialog by remember { mutableStateOf(false) }
+    var showHelpDialog by remember { mutableStateOf(false) }
     var pendingBundleRedact by remember { mutableStateOf(true) }
     var pendingBundleFullLogs by remember { mutableStateOf(true) }
     var shareTargetResource by remember { mutableStateOf<Esp32Resource?>(null) }
@@ -455,6 +464,18 @@ fun SparkletMainScreen(
         )
     }
 
+    if (showHelpDialog) {
+        val initialTopic = when (selectedTab) {
+            SparkletTab.DECK -> "flash_deck"
+            SparkletTab.CATALOG -> "catalog"
+            SparkletTab.CONSOLE -> "partitions_and_serial"
+        }
+        SparkletHelpDialog(
+            initialTopicId = initialTopic,
+            onDismiss = { showHelpDialog = false },
+        )
+    }
+
     val filteredResources = remember(
         state.catalogResources,
         state.manualResources,
@@ -487,7 +508,16 @@ fun SparkletMainScreen(
     }
 
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { ev ->
+                if (ev.type == KeyEventType.KeyDown && ev.key == Key.F1) {
+                    showHelpDialog = true
+                    true
+                } else {
+                    false
+                }
+            },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             SparkletTopHeader(
@@ -495,6 +525,7 @@ fun SparkletMainScreen(
                 isFullEdition = state.isFullEdition,
                 isDarkTheme = isDarkTheme,
                 onToggleTheme = onToggleTheme,
+                onOpenHelp = { showHelpDialog = true },
             )
         },
     ) { innerPadding ->
@@ -890,6 +921,7 @@ private fun SparkletTopHeader(
     isFullEdition: Boolean,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
+    onOpenHelp: () -> Unit,
 ) {
     val colors = SparkletTheme.colors
     val gridColor = colors.seafoam.copy(alpha = if (isDarkTheme) 0.16f else 0.13f)
@@ -961,28 +993,50 @@ private fun SparkletTopHeader(
                     }
                 }
 
-                val toggleShape = RoundedCornerShape(8.dp)
                 Row(
-                    modifier = Modifier
-                        .clip(toggleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                        .border(1.4.dp, colors.panelBorder, toggleShape)
-                        .clickable(onClick = onToggleTheme)
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                        contentDescription = "Toggle Observatory light or dark theme",
-                        tint = colors.marigold,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = if (isDarkTheme) "LAB DAY" else "ORBIT",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    val toggleShape = RoundedCornerShape(8.dp)
+                    Row(
+                        modifier = Modifier
+                            .clip(toggleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .border(1.4.dp, colors.panelBorder, toggleShape)
+                            .clickable(onClick = onToggleTheme)
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = "Toggle Observatory light or dark theme",
+                            tint = colors.marigold,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = if (isDarkTheme) "LAB DAY" else "ORBIT",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .border(1.8.dp, colors.seafoam, CircleShape)
+                            .clickable(onClick = onOpenHelp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "?",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.seafoam,
+                        )
+                    }
                 }
             }
         }

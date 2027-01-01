@@ -433,9 +433,13 @@ val DefaultResourceCategories = listOf(
     "Mesh Radio",
     "Home IoT",
     "Lighting",
+    "Displays & Clocks",
+    "Audio & Voice AI",
+    "Retro Gaming",
+    "Robotics & CNC",
+    "Solar & Energy",
     "REPL & Dev",
     "Wireless Lab",
-    "Audio",
     "Utility",
 )
 
@@ -450,5 +454,6 @@ val DefaultBoardModels = listOf(
     "Heltec V3",
     "LILYGO T-Deck",
     "LILYGO T-Embed",
+    "LILYGO T-Beam",
     "Xteink X3/X4",
 )
