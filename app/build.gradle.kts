@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -17,7 +20,9 @@ android {
                 .start()
             proc.inputStream.bufferedReader().readText().trim().take(7)
         }.getOrDefault("")
-    val buildUtc = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()
+            .takeIf { Regex("^[0-9a-fA-F]{7}$").matches(it) }
+            .orEmpty()
+    val buildUtc = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString()
 
     defaultConfig {
         applicationId = "com.sparklet.app"
