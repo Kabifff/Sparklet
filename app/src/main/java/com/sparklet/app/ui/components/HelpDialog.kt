@@ -152,6 +152,24 @@ TROUBLESHOOTING:
 4. SHA-256 mismatch: Tap Sync Live DB to refresh release metadata from GitHub.
         """.trimIndent(),
     ),
+    HelpTopic(
+        id = "app_updates",
+        title = "7. App Updates & Auto-Update Modes",
+        body = """
+OPENING THE UPDATE MANAGER:
+• Tap the circular (↑) button — or the highlighted (★ UPD) badge when a new release is ready — in the top header bar from any screen.
+• You can also configure update preferences under Sparklet App Updates on Tab 03 (Serial & Lab).
+
+THREE UPDATE MODES:
+1. Manual only: Never checks in the background. Tap Check Now whenever you want to check GitHub Releases.
+2. Check for updates automatically (default): Checks GitHub Releases on startup and highlights the top-bar badge when a newer release is available.
+3. Check, download & install automatically (Full Edition): Downloads the latest APK, verifies its SHA-256 checksum, and opens the Android package installer once idle (never interrupting an active ESP32 flash).
+
+EDITION NOTES:
+• Full Edition supports all 3 modes with SHA-256 verified APK download and FileProvider install.
+• F-Droid FOSS Edition supports Manual and Auto Check modes and opens GitHub Releases without requesting APK self-install permissions.
+        """.trimIndent(),
+    ),
 )
 
 @Composable

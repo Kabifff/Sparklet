@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sparklet.app.SparkletUiState
+import com.sparklet.app.data.AppUpdateMode
 import com.sparklet.app.data.DefaultBoardModels
 import com.sparklet.app.data.Esp32ChipFamily
 import com.sparklet.app.data.Esp32Resource
@@ -75,6 +76,7 @@ import com.sparklet.app.flasher.EspPartitionEntry
 import com.sparklet.app.flasher.FlashStage
 import com.sparklet.app.ota.OtaProtocolType
 import com.sparklet.app.ui.components.AddEsp32ResourceDialog
+import com.sparklet.app.ui.components.AppUpdateDialog
 import com.sparklet.app.ui.components.AtomicSectionHeader
 import com.sparklet.app.ui.components.AtomicStarburst
 import com.sparklet.app.ui.components.BatchFlashDialog
@@ -148,6 +150,11 @@ fun SparkletMainScreen(
     onSelectFontPreset: (SparkletFontPreset) -> Unit,
     onSetSoundEnabled: (Boolean) -> Unit,
     onSetHapticsEnabled: (Boolean) -> Unit,
+    onSetAppUpdateMode: (AppUpdateMode) -> Unit,
+    onCheckForAppUpdates: () -> Unit,
+    onDownloadAndInstallAppUpdate: () -> Unit,
+    onSkipAppUpdate: () -> Unit,
+    onOpenExternalUrl: (String) -> Unit,
     onSetManualBootMode: (Boolean) -> Unit,
     onScanUsb: () -> Unit,
     onSelectBoard: (Int) -> Unit,
@@ -222,6 +229,7 @@ fun SparkletMainScreen(
     var showFsExtractorDialog by remember { mutableStateOf(false) }
     var showWebhookDialog by remember { mutableStateOf(false) }
     var showHelpDialog by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
     var pendingBundleRedact by remember { mutableStateOf(true) }
     var pendingBundleFullLogs by remember { mutableStateOf(true) }
     var shareTargetResource by remember { mutableStateOf<Esp32Resource?>(null) }
@@ -476,6 +484,25 @@ fun SparkletMainScreen(
         )
     }
 
+    if (showUpdateDialog) {
+        AppUpdateDialog(
+            updateMode = state.appUpdateMode,
+            selfUpdateInstallSupported = state.selfUpdateInstallSupported,
+            isChecking = state.isCheckingAppUpdate,
+            isDownloading = state.isDownloadingAppUpdate,
+            downloadFraction = state.appUpdateDownloadFraction,
+            statusText = state.appUpdateStatus,
+            updateAvailable = state.appUpdateAvailable,
+            latestRelease = state.latestAppRelease,
+            onSelectMode = onSetAppUpdateMode,
+            onCheckNow = onCheckForAppUpdates,
+            onDownloadAndInstall = onDownloadAndInstallAppUpdate,
+            onOpenReleaseUrl = onOpenExternalUrl,
+            onSkipBuild = onSkipAppUpdate,
+            onDismiss = { showUpdateDialog = false },
+        )
+    }
+
     val filteredResources = remember(
         state.catalogResources,
         state.manualResources,
@@ -524,7 +551,9 @@ fun SparkletMainScreen(
                 editionBadge = state.editionBadge,
                 isFullEdition = state.isFullEdition,
                 isDarkTheme = isDarkTheme,
+                updateAvailable = state.appUpdateAvailable,
                 onToggleTheme = onToggleTheme,
+                onOpenUpdates = { showUpdateDialog = true },
                 onOpenHelp = { showHelpDialog = true },
             )
         },
@@ -784,6 +813,25 @@ fun SparkletMainScreen(
                     }
                     item {
                         AtomicSectionHeader(
+                            title = "Sparklet App Updates",
+                            starColor = colors.coral,
+                        )
+                    }
+                    item {
+                        AppUpdatesPanel(
+                            updateMode = state.appUpdateMode,
+                            selfUpdateInstallSupported = state.selfUpdateInstallSupported,
+                            isChecking = state.isCheckingAppUpdate,
+                            isDownloading = state.isDownloadingAppUpdate,
+                            updateAvailable = state.appUpdateAvailable,
+                            statusText = state.appUpdateStatus,
+                            onSelectMode = onSetAppUpdateMode,
+                            onCheckNow = onCheckForAppUpdates,
+                            onOpenUpdateDialog = { showUpdateDialog = true },
+                        )
+                    }
+                    item {
+                        AtomicSectionHeader(
                             title = "Retro Feedback & Display Fonts",
                             starColor = colors.coral,
                         )
@@ -916,11 +964,124 @@ private fun SupportToolsAndLabPanel(
 }
 
 @Composable
+private fun AppUpdatesPanel(
+    updateMode: AppUpdateMode,
+    selfUpdateInstallSupported: Boolean,
+    isChecking: Boolean,
+    isDownloading: Boolean,
+    updateAvailable: Boolean,
+    statusText: String,
+    onSelectMode: (AppUpdateMode) -> Unit,
+    onCheckNow: () -> Unit,
+    onOpenUpdateDialog: () -> Unit,
+) {
+    val colors = SparkletTheme.colors
+    val availableModes = if (selfUpdateInstallSupported) {
+        AppUpdateMode.entries
+    } else {
+        listOf(AppUpdateMode.MANUAL, AppUpdateMode.AUTO_CHECK)
+    }
+
+    RetroPanelCard(accentColor = if (updateAvailable) colors.coral else colors.periwinkle) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "App Update Policy",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            DustyTagPill(
+                text = if (updateAvailable) "UPDATE READY" else updateMode.shortLabel.uppercase(Locale.US),
+                accentColor = if (updateAvailable) colors.coral else colors.periwinkle,
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = statusText.ifBlank {
+                if (selfUpdateInstallSupported) {
+                    "Choose manual checks, automatic checks, or automatic download & install from GitHub Releases."
+                } else {
+                    "F-Droid edition checks GitHub Releases automatically or on demand and opens the release page for installation."
+                }
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            availableModes.forEach { mode ->
+                val selected = updateMode == mode
+                val chipShape = RoundedCornerShape(10.dp)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(chipShape)
+                        .background(
+                            if (selected) colors.periwinkle.copy(alpha = 0.22f)
+                            else MaterialTheme.colorScheme.surfaceContainer,
+                        )
+                        .border(
+                            width = if (selected) 1.8.dp else 1.2.dp,
+                            color = if (selected) colors.periwinkle else colors.panelBorder,
+                            shape = chipShape,
+                        )
+                        .clickable { onSelectMode(mode) }
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = mode.shortLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RetroPushButton(
+                label = when {
+                    isDownloading -> "Downloading..."
+                    isChecking -> "Checking..."
+                    else -> "Check Now"
+                },
+                onClick = onCheckNow,
+                enabled = !isChecking && !isDownloading,
+                containerColor = colors.seafoam,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            RetroPushButton(
+                label = if (updateAvailable) "Review Update" else "Update Manager",
+                onClick = onOpenUpdateDialog,
+                containerColor = if (updateAvailable) colors.coral else colors.marigold,
+                contentColor = if (updateAvailable) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onTertiary,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
 private fun SparkletTopHeader(
     editionBadge: String,
     isFullEdition: Boolean,
     isDarkTheme: Boolean,
+    updateAvailable: Boolean,
     onToggleTheme: () -> Unit,
+    onOpenUpdates: () -> Unit,
     onOpenHelp: () -> Unit,
 ) {
     val colors = SparkletTheme.colors
@@ -995,7 +1156,7 @@ private fun SparkletTopHeader(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     val toggleShape = RoundedCornerShape(8.dp)
                     Row(
@@ -1004,9 +1165,9 @@ private fun SparkletTopHeader(
                             .background(MaterialTheme.colorScheme.surfaceContainer)
                             .border(1.4.dp, colors.panelBorder, toggleShape)
                             .clickable(onClick = onToggleTheme)
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                            .padding(horizontal = 9.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(
                             imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
@@ -1019,6 +1180,42 @@ private fun SparkletTopHeader(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
+                    }
+
+                    if (updateAvailable) {
+                        Box(
+                            modifier = Modifier
+                                .clip(toggleShape)
+                                .background(colors.coral)
+                                .border(1.4.dp, colors.coral, toggleShape)
+                                .clickable(onClick = onOpenUpdates)
+                                .padding(horizontal = 8.dp, vertical = 7.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "★ UPD",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .border(1.6.dp, colors.marigold, CircleShape)
+                                .clickable(onClick = onOpenUpdates),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "↑",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.marigold,
+                            )
+                        }
                     }
 
                     Box(

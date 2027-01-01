@@ -45,7 +45,9 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
+    QProgressBar,
     QPushButton,
+    QRadioButton,
     QScrollArea,
     QSpinBox,
     QSplitter,
@@ -107,6 +109,19 @@ from .theme import (
     make_ui_font,
     preferred_mono_font_family,
     preferred_ui_font_family,
+)
+from .updater import (
+    RELEASES_PAGE_URL,
+    UPDATE_MODE_AUTO_CHECK,
+    UPDATE_MODE_AUTO_INSTALL,
+    UPDATE_MODE_LABELS,
+    UPDATE_MODE_MANUAL,
+    UpdateCheckResult,
+    check_for_updates,
+    download_update_asset,
+    launch_windows_update_install,
+    load_local_build_info,
+    normalize_update_mode,
 )
 
 
@@ -869,6 +884,194 @@ class CatalogManagerDialog(QDialog):
         f1.activated.connect(lambda: self._on_open_help("catalog"))
 
 
+class UpdateDialog(QDialog):
+    """In-app Software Update Manager supporting manual check, auto-check, and auto-download/install."""
+
+    def __init__(
+        self,
+        current_mode: str,
+        last_result: UpdateCheckResult | None,
+        is_portable: bool,
+        on_set_mode: Callable[[str], None],
+        on_check_now: Callable[[], None],
+        on_download_install: Callable[[], None],
+        on_skip_build: Callable[[], None],
+        on_open_help: Callable[[str], None],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._on_set_mode = on_set_mode
+        self._on_check_now = on_check_now
+        self._on_download_install = on_download_install
+        self._on_skip_build = on_skip_build
+        self._on_open_help = on_open_help
+        self._is_portable = is_portable
+        self._last_result: UpdateCheckResult | None = last_result
+
+        self.setWindowTitle("Sparklet Software Updates")
+        self.resize(650, 490)
+
+        lay = QVBoxLayout(self)
+        lay.setSpacing(10)
+
+        hdr_row = QHBoxLayout()
+        hdr = QLabel("SPARKLET APPLICATION UPDATES")
+        hdr.setObjectName("SectionTitle")
+        hdr_row.addWidget(hdr)
+        hdr_row.addStretch()
+        hdr_row.addWidget(make_help_circle_button(lambda: self._on_open_help("app_updates"), "Updates Help (F1)"))
+        lay.addLayout(hdr_row)
+
+        # Update Policy Radio Group
+        policy_card = QFrame()
+        policy_card.setObjectName("PanelCard")
+        policy_lay = QVBoxLayout(policy_card)
+        policy_lay.setContentsMargins(12, 10, 12, 10)
+        policy_lay.setSpacing(5)
+        p_lbl = QLabel("UPDATE PREFERENCE")
+        p_lbl.setObjectName("SectionTitle")
+        policy_lay.addWidget(p_lbl)
+
+        self.rb_manual = QRadioButton(UPDATE_MODE_LABELS[UPDATE_MODE_MANUAL])
+        self.rb_auto_check = QRadioButton(UPDATE_MODE_LABELS[UPDATE_MODE_AUTO_CHECK])
+        self.rb_auto_install = QRadioButton(UPDATE_MODE_LABELS[UPDATE_MODE_AUTO_INSTALL])
+        policy_lay.addWidget(self.rb_manual)
+        policy_lay.addWidget(self.rb_auto_check)
+        policy_lay.addWidget(self.rb_auto_install)
+        lay.addWidget(policy_card)
+
+        self._select_mode_radio(normalize_update_mode(current_mode))
+        self.rb_manual.toggled.connect(lambda on: on and self._on_set_mode(UPDATE_MODE_MANUAL))
+        self.rb_auto_check.toggled.connect(lambda on: on and self._on_set_mode(UPDATE_MODE_AUTO_CHECK))
+        self.rb_auto_install.toggled.connect(lambda on: on and self._on_set_mode(UPDATE_MODE_AUTO_INSTALL))
+
+        # Status & Release Details
+        self.status_label = QLabel("Click 'Check for Updates Now' to query GitHub Releases.")
+        self.status_label.setWordWrap(True)
+        self.status_label.setStyleSheet("font-weight: 600;")
+        lay.addWidget(self.status_label)
+
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(0)
+        self.progress_bar.setVisible(False)
+        lay.addWidget(self.progress_bar)
+
+        self.details_box = QPlainTextEdit()
+        self.details_box.setReadOnly(True)
+        lay.addWidget(self.details_box, 1)
+
+        # Action Buttons
+        row1 = QHBoxLayout()
+        self.check_btn = QPushButton("↻ Check for Updates Now")
+        self.check_btn.setObjectName("CobaltButton")
+        self.check_btn.clicked.connect(self._on_check_now)
+        self.install_btn = QPushButton("⬇ Download & Install Update")
+        self.install_btn.setObjectName("PrimaryButton")
+        self.install_btn.setEnabled(False)
+        self.install_btn.clicked.connect(self._on_download_install)
+        row1.addWidget(self.check_btn)
+        row1.addWidget(self.install_btn)
+        lay.addLayout(row1)
+
+        row2 = QHBoxLayout()
+        self.github_btn = QPushButton("View Release on GitHub ↗")
+        self.github_btn.clicked.connect(self._open_release_page)
+        self.skip_btn = QPushButton("Skip This Build")
+        self.skip_btn.setEnabled(False)
+        self.skip_btn.clicked.connect(self._on_skip_build)
+        close_btn = QPushButton("Close")
+        close_btn.clicked.connect(self.accept)
+        row2.addWidget(self.github_btn)
+        row2.addWidget(self.skip_btn)
+        row2.addStretch()
+        row2.addWidget(close_btn)
+        lay.addLayout(row2)
+
+        f1 = QShortcut(QKeySequence(Qt.Key.Key_F1), self)
+        f1.activated.connect(lambda: self._on_open_help("app_updates"))
+
+        self.update_view(last_result)
+
+    def _select_mode_radio(self, mode: str) -> None:
+        self.rb_manual.blockSignals(True)
+        self.rb_auto_check.blockSignals(True)
+        self.rb_auto_install.blockSignals(True)
+        self.rb_manual.setChecked(mode == UPDATE_MODE_MANUAL)
+        self.rb_auto_check.setChecked(mode == UPDATE_MODE_AUTO_CHECK)
+        self.rb_auto_install.setChecked(mode == UPDATE_MODE_AUTO_INSTALL)
+        self.rb_manual.blockSignals(False)
+        self.rb_auto_check.blockSignals(False)
+        self.rb_auto_install.blockSignals(False)
+
+    def set_busy(self, busy: bool, message: str = "", progress_pct: int | None = None) -> None:
+        self.check_btn.setEnabled(not busy)
+        if busy:
+            self.install_btn.setEnabled(False)
+            self.skip_btn.setEnabled(False)
+        if message:
+            self.status_label.setText(message)
+        if progress_pct is None:
+            self.progress_bar.setVisible(busy)
+            if busy:
+                self.progress_bar.setRange(0, 0)
+        else:
+            self.progress_bar.setVisible(True)
+            self.progress_bar.setRange(0, 100)
+            self.progress_bar.setValue(max(0, min(100, int(progress_pct))))
+
+    def update_view(self, result: UpdateCheckResult | None, current_mode: str | None = None) -> None:
+        if current_mode:
+            self._select_mode_radio(normalize_update_mode(current_mode))
+        self._last_result = result
+        local = result.local_info if result else load_local_build_info(self._is_portable)
+        edition = "Windows 11 Portable" if local.is_portable else "Windows 11 Installed"
+        commit_txt = f" ({local.commit_sha})" if local.commit_sha else ""
+        lines = [
+            f"Current Edition:  {edition}",
+            f"Current Build:    v{local.version}{commit_txt}",
+        ]
+        if local.built_at:
+            lines.append(f"Built At (UTC):   {local.built_at}")
+
+        if result is None:
+            self.status_label.setText("No update check performed yet this session.")
+            self.install_btn.setEnabled(False)
+            self.skip_btn.setEnabled(False)
+            self.progress_bar.setVisible(False)
+            lines.append("")
+            lines.append("Click 'Check for Updates Now' to check GitHub Releases for a newer Sparklet build.")
+        else:
+            self.status_label.setText(result.summary)
+            self.progress_bar.setVisible(False)
+            self.check_btn.setEnabled(True)
+            self.install_btn.setEnabled(result.update_available and result.remote_info is not None)
+            self.skip_btn.setEnabled(result.update_available and result.remote_info is not None)
+            if result.remote_info:
+                r = result.remote_info
+                mb = r.size_bytes / (1024 * 1024) if r.size_bytes > 0 else 0.0
+                lines.extend(
+                    [
+                        "",
+                        f"Latest Release:   {r.release_name}",
+                        f"Asset Package:    {r.asset_name} ({mb:.1f} MB)",
+                        f"Updated (UTC):    {r.updated_at or 'N/A'}",
+                        f"SHA-256 Digest:   {r.sha256[:24] + '…' if r.sha256 else 'Not published'}",
+                    ]
+                )
+                if r.notes:
+                    lines.extend(["", "Release Notes:", r.notes])
+        self.details_box.setPlainText("\n".join(lines))
+
+    def _open_release_page(self) -> None:
+        url = (
+            self._last_result.remote_info.html_url
+            if self._last_result and self._last_result.remote_info
+            else RELEASES_PAGE_URL
+        )
+        QDesktopServices.openUrl(QUrl(url))
+
+
 class ManualProfileDialog(QDialog):
     """Add custom single-file or multi-part ESP32 firmware profile by hand."""
 
@@ -1003,8 +1206,13 @@ class SparkletMainWindow(QMainWindow):
         self.log_lines: list[str] = []
         self.batch_success_count = 0
         self.active_worker: TaskWorker | None = None
+        self.update_worker: TaskWorker | None = None
         self.serial_thread: SerialMonitorThread | None = None
         self._help_dialog: HelpDialog | None = None
+        self._update_dialog: UpdateDialog | None = None
+        self.update_mode: str = normalize_update_mode(self.config.get("update_mode", UPDATE_MODE_AUTO_CHECK))
+        self.last_update_result: UpdateCheckResult | None = None
+        self._pending_auto_install: UpdateCheckResult | None = None
 
         mode_label = "Portable Edition" if self.store.is_portable else "Windows 11 Installed"
         self.setWindowTitle(f"Sparklet v{__version__} — {mode_label}")
@@ -1019,6 +1227,13 @@ class SparkletMainWindow(QMainWindow):
 
         if initial_deeplink:
             QTimer.singleShot(250, lambda: self._import_deeplink_text(initial_deeplink))
+
+        # Non-blocking automatic update check on startup + every 6 hours when enabled
+        QTimer.singleShot(3500, self._maybe_run_auto_update_check)
+        self._auto_update_timer = QTimer(self)
+        self._auto_update_timer.setInterval(6 * 60 * 60 * 1000)
+        self._auto_update_timer.timeout.connect(self._maybe_run_auto_update_check)
+        self._auto_update_timer.start()
 
     # --- UI Construction ---
 
@@ -1061,6 +1276,9 @@ class SparkletMainWindow(QMainWindow):
         self.sync_btn.setObjectName("CobaltButton")
         self.sync_btn.setToolTip("Fetch the latest ESP32 firmware catalog from GitHub (Ctrl+Shift+S)")
         self.sync_btn.clicked.connect(self._sync_catalog)
+        self.update_btn = QPushButton("⬆ Updates")
+        self.update_btn.setToolTip("Check for Sparklet app updates or configure automatic updates (Ctrl+U)")
+        self.update_btn.clicked.connect(self._open_update_dialog)
         self.theme_btn = QPushButton("☀ Lab Day / ☾ Orbit Night")
         self.theme_btn.setToolTip("Toggle Light / Dark theme (Ctrl+D)")
         self.theme_btn.clicked.connect(self._toggle_theme)
@@ -1069,6 +1287,7 @@ class SparkletMainWindow(QMainWindow):
             "Open Sparklet Complete Help Manual (F1)",
         )
         top_bar.addWidget(self.sync_btn)
+        top_bar.addWidget(self.update_btn)
         top_bar.addWidget(self.theme_btn)
         top_bar.addWidget(self.help_btn)
         header_lay.addLayout(top_bar)
@@ -1096,6 +1315,7 @@ class SparkletMainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+F"), self).activated.connect(self._jump_to_catalog_search)
         QShortcut(QKeySequence("Ctrl+R"), self).activated.connect(self._refresh_ports)
         QShortcut(QKeySequence("Ctrl+Shift+S"), self).activated.connect(self._sync_catalog)
+        QShortcut(QKeySequence("Ctrl+U"), self).activated.connect(self._open_update_dialog)
         QShortcut(QKeySequence("Ctrl+D"), self).activated.connect(self._toggle_theme)
 
     def _card(self, title: str, object_name: str = "PanelCard") -> tuple[QFrame, QVBoxLayout]:
@@ -1469,6 +1689,33 @@ class SparkletMainWindow(QMainWindow):
         diag_lay.addLayout(diag_row)
         lab_lay.addWidget(diag_card)
 
+        upd_card, upd_lay = self._card("Sparklet App Updates", "PanelCardJade")
+        self.update_mode_cb = QComboBox()
+        self.update_mode_cb.addItem(UPDATE_MODE_LABELS[UPDATE_MODE_MANUAL], UPDATE_MODE_MANUAL)
+        self.update_mode_cb.addItem(UPDATE_MODE_LABELS[UPDATE_MODE_AUTO_CHECK], UPDATE_MODE_AUTO_CHECK)
+        self.update_mode_cb.addItem(UPDATE_MODE_LABELS[UPDATE_MODE_AUTO_INSTALL], UPDATE_MODE_AUTO_INSTALL)
+        idx_mode = self.update_mode_cb.findData(self.update_mode)
+        if idx_mode >= 0:
+            self.update_mode_cb.setCurrentIndex(idx_mode)
+        self.update_mode_cb.currentIndexChanged.connect(
+            lambda _i: self._set_update_mode(str(self.update_mode_cb.currentData()))
+        )
+        self.update_card_status = QLabel(f"Mode: {UPDATE_MODE_LABELS[self.update_mode]}")
+        self.update_card_status.setObjectName("MutedLabel")
+        self.update_card_status.setWordWrap(True)
+        upd_row = QHBoxLayout()
+        check_upd_btn = QPushButton("↻ Check for Updates")
+        check_upd_btn.setObjectName("CobaltButton")
+        check_upd_btn.clicked.connect(lambda: self._start_update_check(interactive=True))
+        manage_upd_btn = QPushButton("Open Update Manager...")
+        manage_upd_btn.clicked.connect(self._open_update_dialog)
+        upd_row.addWidget(check_upd_btn)
+        upd_row.addWidget(manage_upd_btn)
+        upd_lay.addWidget(self.update_mode_cb)
+        upd_lay.addWidget(self.update_card_status)
+        upd_lay.addLayout(upd_row)
+        lab_lay.addWidget(upd_card)
+
         hist_card, hist_lay = self._card("Recent Flash Mission Log", "PanelCard")
         self.history_table = QTableWidget(0, 4)
         self.history_table.setHorizontalHeaderLabels(["Time", "Firmware", "Chip", "Result"])
@@ -1614,12 +1861,245 @@ class SparkletMainWindow(QMainWindow):
         self.catalog_mgr = CatalogManager(self.store)
         self.config = self.store.load_config()
         self.is_dark = bool(self.config.get("dark_mode", self.is_dark))
+        self.update_mode = normalize_update_mode(self.config.get("update_mode", self.update_mode))
+        if hasattr(self, "update_mode_cb"):
+            idx = self.update_mode_cb.findData(self.update_mode)
+            if idx >= 0:
+                self.update_mode_cb.blockSignals(True)
+                self.update_mode_cb.setCurrentIndex(idx)
+                self.update_mode_cb.blockSignals(False)
+            self.update_card_status.setText(f"Mode: {UPDATE_MODE_LABELS[self.update_mode]}")
         self.webhook_edit.setText(str(self.config.get("webhook_url", "")))
         self.manual_entries = self.store.load_manual_resources()
         self.history_entries = self.store.load_history()
         self._apply_theme()
         self._load_initial_data()
         self._append_log(f"Switched active Data Dir -> {self.store.data_dir} ★")
+
+    # --- Application Updates (Manual, Auto-Check, Auto-Download & Install) ---
+
+    def _set_update_mode(self, mode: str) -> None:
+        normalized = normalize_update_mode(mode)
+        self.update_mode = normalized
+        self.config["update_mode"] = normalized
+        self.store.save_config(self.config)
+        if hasattr(self, "update_mode_cb"):
+            idx = self.update_mode_cb.findData(normalized)
+            if idx >= 0 and self.update_mode_cb.currentIndex() != idx:
+                self.update_mode_cb.blockSignals(True)
+                self.update_mode_cb.setCurrentIndex(idx)
+                self.update_mode_cb.blockSignals(False)
+        if hasattr(self, "update_card_status"):
+            self.update_card_status.setText(f"Mode: {UPDATE_MODE_LABELS[normalized]}")
+        if self._update_dialog is not None:
+            self._update_dialog.update_view(self.last_update_result, current_mode=normalized)
+        self._append_log(f"Update preference saved: {UPDATE_MODE_LABELS[normalized]}")
+        if normalized in (UPDATE_MODE_AUTO_CHECK, UPDATE_MODE_AUTO_INSTALL) and self.last_update_result is None:
+            QTimer.singleShot(300, self._maybe_run_auto_update_check)
+
+    def _refresh_update_button_badge(self) -> None:
+        res = self.last_update_result
+        if res and res.update_available and not res.skipped:
+            self.update_btn.setText("★ Update Ready")
+            self.update_btn.setObjectName("PrimaryButton")
+        else:
+            self.update_btn.setText("⬆ Updates")
+            self.update_btn.setObjectName("")
+        # Re-polish button so objectName style change takes effect immediately
+        self.update_btn.style().unpolish(self.update_btn)
+        self.update_btn.style().polish(self.update_btn)
+        self.update_btn.update()
+
+    def _open_update_dialog(self) -> None:
+        if self._update_dialog is None:
+            self._update_dialog = UpdateDialog(
+                current_mode=self.update_mode,
+                last_result=self.last_update_result,
+                is_portable=self.store.is_portable,
+                on_set_mode=self._set_update_mode,
+                on_check_now=lambda: self._start_update_check(interactive=True),
+                on_download_install=lambda: self._download_and_install_update(silent=False),
+                on_skip_build=self._skip_current_update,
+                on_open_help=self._open_help,
+                parent=self,
+            )
+        else:
+            self._update_dialog.update_view(self.last_update_result, current_mode=self.update_mode)
+        self._update_dialog.show()
+        self._update_dialog.raise_()
+        self._update_dialog.activateWindow()
+
+    def _maybe_run_auto_update_check(self) -> None:
+        if self.update_mode == UPDATE_MODE_MANUAL:
+            return
+        self._start_update_check(interactive=False)
+
+    def _start_update_check(self, interactive: bool = True) -> None:
+        if self.update_worker and self.update_worker.isRunning():
+            if interactive:
+                self._open_update_dialog()
+            return
+        if interactive and self._update_dialog is not None:
+            self._update_dialog.set_busy(True, "Checking GitHub Releases for Sparklet updates...")
+        elif interactive:
+            self._append_log("Checking GitHub Releases for Sparklet updates...")
+
+        is_portable = self.store.is_portable
+        cfg_snapshot = dict(self.config)
+
+        def _job(**_kw: Any) -> UpdateCheckResult:
+            return check_for_updates(is_portable=is_portable, config=cfg_snapshot)
+
+        worker = TaskWorker(_job, self)
+
+        def _on_ok(result: UpdateCheckResult) -> None:
+            self.update_worker = None
+            self.last_update_result = result
+            self._refresh_update_button_badge()
+            if hasattr(self, "update_card_status"):
+                self.update_card_status.setText(result.summary)
+            if self._update_dialog is not None:
+                self._update_dialog.update_view(result, current_mode=self.update_mode)
+
+            if result.update_available:
+                self._append_log(f"Update check: {result.summary}")
+                if not interactive and result.skipped:
+                    return
+                if not interactive and self.update_mode == UPDATE_MODE_AUTO_INSTALL:
+                    if self.active_worker and self.active_worker.isRunning():
+                        self._pending_auto_install = result
+                        self._append_log("Update ready — will download and install automatically once current operation finishes.")
+                    else:
+                        self._download_and_install_update(silent=True)
+                elif not interactive and self.update_mode == UPDATE_MODE_AUTO_CHECK:
+                    self.status_bar.showMessage(f"{result.summary} Click '★ Update Ready' in the top bar to install.", 12000)
+                elif interactive and (self._update_dialog is None or not self._update_dialog.isVisible()):
+                    self._open_update_dialog()
+            else:
+                if interactive:
+                    self._append_log(f"Update check: {result.summary}")
+                    if self._update_dialog is None or not self._update_dialog.isVisible():
+                        QMessageBox.information(self, "Sparklet Updates", result.summary)
+
+        def _on_err(err: str) -> None:
+            self.update_worker = None
+            if self._update_dialog is not None:
+                self._update_dialog.set_busy(False, f"Update check failed: {err}")
+                self._update_dialog.check_btn.setEnabled(True)
+            if interactive:
+                self._append_log(f"Update check failed: {err}")
+                QMessageBox.warning(self, "Sparklet Update Check Failed", err)
+
+        worker.finished_ok.connect(_on_ok)
+        worker.failed.connect(_on_err)
+        self.update_worker = worker
+        worker.start()
+
+    def _download_and_install_update(self, silent: bool = False) -> None:
+        res = self.last_update_result
+        if not res or not res.remote_info:
+            if not silent:
+                QMessageBox.information(self, "Sparklet Updates", "Run 'Check for Updates Now' first.")
+            return
+        if self.update_worker and self.update_worker.isRunning():
+            return
+        if self.active_worker and self.active_worker.isRunning():
+            self._pending_auto_install = res
+            self._append_log("Deferring update install until active hardware operation completes.")
+            return
+
+        remote = res.remote_info
+        local_info = res.local_info
+        updates_dir = self.store.data_dir / "updates"
+        if self._update_dialog is not None:
+            self._update_dialog.set_busy(True, f"Downloading {remote.asset_name}...", progress_pct=0)
+        self._append_log(f"Downloading Sparklet update: {remote.release_name} ({remote.asset_name})...")
+
+        def _job(on_progress: Callable[..., None], is_cancelled: Callable[[], bool], **_kw: Any) -> Path:
+            return download_update_asset(
+                release=remote,
+                updates_dir=updates_dir,
+                on_progress=on_progress,
+                is_cancelled=is_cancelled,
+            )
+
+        worker = TaskWorker(_job, self)
+
+        def _on_prog(frac: float, msg: str) -> None:
+            pct = int(max(0.0, min(1.0, frac)) * 100)
+            self.status_bar.showMessage(msg, 4000)
+            if self._update_dialog is not None:
+                self._update_dialog.set_busy(True, msg, progress_pct=pct)
+
+        def _on_done(downloaded_path: Path) -> None:
+            self.update_worker = None
+            self._pending_auto_install = None
+            if remote.sha256:
+                self.config["last_installed_update_sha256"] = remote.sha256
+            if remote.commit_sha:
+                self.config["last_installed_commit"] = remote.commit_sha
+            self.config.pop("skipped_update_id", None)
+            self.store.save_config(self.config)
+
+            outcome = launch_windows_update_install(
+                downloaded_path=downloaded_path,
+                local_info=local_info,
+                updates_dir=updates_dir,
+                silent=silent,
+            )
+            if outcome == "restart_required":
+                self._append_log(f"Verified {downloaded_path.name} (SHA-256 OK) — applying update and restarting Sparklet...")
+                self._stop_serial_if_open()
+                QApplication.instance().quit()  # type: ignore[union-attr]
+            else:
+                if self._update_dialog is not None:
+                    self._update_dialog.set_busy(False, f"Verified update saved to: {downloaded_path}", progress_pct=100)
+                    self._update_dialog.check_btn.setEnabled(True)
+                self._append_log(f"Verified update downloaded to {downloaded_path} ★")
+                if not silent:
+                    QMessageBox.information(
+                        self,
+                        "Update Downloaded & Verified",
+                        f"Verified {downloaded_path.name} (SHA-256 OK).\n\n"
+                        f"Saved to:\n{downloaded_path}\n\n"
+                        "Running from source — open the downloaded executable to install.",
+                    )
+
+        def _on_err(err: str) -> None:
+            self.update_worker = None
+            self._pending_auto_install = None
+            if self._update_dialog is not None:
+                self._update_dialog.set_busy(False, f"Update failed: {err}")
+                self._update_dialog.check_btn.setEnabled(True)
+                self._update_dialog.update_view(self.last_update_result, current_mode=self.update_mode)
+            self._append_log(f"Update download/install failed: {err}")
+            if not silent:
+                QMessageBox.critical(self, "Sparklet Update Error", err)
+
+        worker.progress.connect(_on_prog)
+        worker.finished_ok.connect(_on_done)
+        worker.failed.connect(_on_err)
+        self.update_worker = worker
+        worker.start()
+
+    def _skip_current_update(self) -> None:
+        res = self.last_update_result
+        if not res or not res.remote_info:
+            return
+        remote_id = res.remote_info.sha256 or res.remote_info.commit_sha or res.remote_info.tag_name
+        self.config["skipped_update_id"] = remote_id
+        self.store.save_config(self.config)
+        self.last_update_result = UpdateCheckResult(
+            update_available=res.update_available,
+            local_info=res.local_info,
+            remote_info=res.remote_info,
+            summary=f"Skipped {res.remote_info.release_name} — you can still install it manually anytime.",
+            skipped=True,
+        )
+        self._refresh_update_button_badge()
+        if self._update_dialog is not None:
+            self._update_dialog.update_view(self.last_update_result, current_mode=self.update_mode)
+        self._append_log(f"Skipped update build {res.remote_info.version_label}.")
 
     def _scan_data_dir_bins(self) -> int:
         existing_paths = {
@@ -1900,6 +2380,9 @@ class SparkletMainWindow(QMainWindow):
             self.cancel_btn.setEnabled(False)
             self.flash_btn.setEnabled(True)
             self.active_worker = None
+            if self._pending_auto_install is not None and self.update_mode == UPDATE_MODE_AUTO_INSTALL:
+                self._pending_auto_install = None
+                QTimer.singleShot(500, lambda: self._download_and_install_update(silent=True))
 
         worker.finished_ok.connect(lambda res: (_cleanup(), on_done(res)))
         worker.failed.connect(lambda err: (_cleanup(), self._append_log(f"ERROR: {err}"), QMessageBox.critical(self, "Sparklet Error", err)))

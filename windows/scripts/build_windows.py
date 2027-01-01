@@ -80,13 +80,44 @@ def generate_ico() -> Path:
     return ico_path
 
 
-def _add_data_args(ico_path: Path) -> list[str]:
+def generate_build_info() -> Path:
+    import datetime
+    import json
+
+    BUILD_WORK.mkdir(parents=True, exist_ok=True)
+    sys.path.insert(0, str(WIN_DIR))
+    from sparklet_win import __version__
+
+    commit = (os.environ.get("GITHUB_SHA") or "").strip()
+    if not commit:
+        try:
+            commit = subprocess.check_output(
+                ["git", "rev-parse", "--short=7", "HEAD"],
+                cwd=str(REPO_ROOT),
+                stderr=subprocess.DEVNULL,
+                text=True,
+            ).strip()
+        except Exception:
+            commit = ""
+    info = {
+        "version": __version__,
+        "commit": commit.lower()[:7],
+        "built_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    out_path = BUILD_WORK / "build_info.json"
+    out_path.write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+    print(f"Generated build stamp: {out_path} ({info['version']} @ {info['commit'] or 'local'})")
+    return out_path
+
+
+def _add_data_args(ico_path: Path, build_info_path: Path) -> list[str]:
     sep = ";" if os.name == "nt" else ":"
     pairs = [
         (REPO_ROOT / "catalog" / "firmware-catalog.json", "catalog"),
         (REPO_ROOT / "docs" / "SPARKLET_HELP.md", "docs"),
         (ico_path, "assets"),
         (REPO_ROOT / "app" / "src" / "main" / "res" / "font" / "righteous_regular.ttf", "assets/fonts"),
+        (build_info_path, "."),
         (REPO_ROOT / "LICENSE", "."),
     ]
     args: list[str] = []
@@ -96,7 +127,7 @@ def _add_data_args(ico_path: Path) -> list[str]:
     return args
 
 
-def _run_pyinstaller(name: str, onefile: bool, dist_dir: Path, ico_path: Path) -> None:
+def _run_pyinstaller(name: str, onefile: bool, dist_dir: Path, ico_path: Path, build_info_path: Path) -> None:
     cmd = [
         sys.executable,
         "-m",
@@ -124,7 +155,7 @@ def _run_pyinstaller(name: str, onefile: bool, dist_dir: Path, ico_path: Path) -
     ]
     for mod in UNUSED_QT_MODULES:
         cmd.extend(["--exclude-module", mod])
-    cmd.extend(_add_data_args(ico_path))
+    cmd.extend(_add_data_args(ico_path, build_info_path))
     cmd.append(str(WIN_DIR / "main.py"))
 
     print("Running:", " ".join(cmd))
@@ -144,9 +175,10 @@ def main() -> int:
 
     DIST_OUT.mkdir(parents=True, exist_ok=True)
     BUILD_WORK.mkdir(parents=True, exist_ok=True)
+    build_info_path = generate_build_info()
 
     if not args.installed_only:
-        _run_pyinstaller("Sparklet-Windows-Portable", onefile=True, dist_dir=DIST_OUT, ico_path=ico_path)
+        _run_pyinstaller("Sparklet-Windows-Portable", onefile=True, dist_dir=DIST_OUT, ico_path=ico_path, build_info_path=build_info_path)
         portable_exe = DIST_OUT / ("Sparklet-Windows-Portable.exe" if os.name == "nt" else "Sparklet-Windows-Portable")
         print(f"Built Portable binary: {portable_exe} ({portable_exe.stat().st_size // 1024} KB)")
 
@@ -154,7 +186,7 @@ def main() -> int:
         stage_root = DIST_OUT / "installed_stage"
         if stage_root.exists():
             shutil.rmtree(stage_root)
-        _run_pyinstaller("Sparklet", onefile=False, dist_dir=stage_root, ico_path=ico_path)
+        _run_pyinstaller("Sparklet", onefile=False, dist_dir=stage_root, ico_path=ico_path, build_info_path=build_info_path)
         print(f"Built Installed payload stage: {stage_root / 'Sparklet'}")
 
     return 0

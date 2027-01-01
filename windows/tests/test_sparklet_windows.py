@@ -436,11 +436,13 @@ class SparkletWindowsTests(unittest.TestCase):
         self.assertIn("QPushButton#HelpCircleBtn", qss_light)
         self.assertIn("QPushButton#BadgePillBtn", qss_dark)
 
-        self.assertGreaterEqual(len(HELP_SECTIONS), 10)
+        self.assertGreaterEqual(len(HELP_SECTIONS), 11)
         md = full_help_markdown()
         self.assertIn("DATA DIR", md)
         self.assertIn("F1", md)
+        self.assertIn("Ctrl + U", md)
         self.assertIn("CircuitPython", md)
+        self.assertIn("Application Updates", md)
         html = render_help_html(
             HELP_SECTIONS[0].markdown,
             is_dark=False,
@@ -454,6 +456,183 @@ class SparkletWindowsTests(unittest.TestCase):
         self.assertIn("Sparklet", html)
         help_file = Path(__file__).resolve().parent.parent.parent / "docs" / "SPARKLET_HELP.md"
         self.assertTrue(help_file.is_file(), "docs/SPARKLET_HELP.md should exist")
+        self.assertEqual(help_file.read_text(encoding="utf-8"), md)
+
+    def test_app_updater_modes_evaluation_download_and_scripts(self) -> None:
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        import threading
+        from sparklet_win.updater import (
+            LocalBuildInfo,
+            ReleaseUpdateInfo,
+            UPDATE_MODE_AUTO_CHECK,
+            UPDATE_MODE_AUTO_INSTALL,
+            UPDATE_MODE_MANUAL,
+            UpdateError,
+            build_installer_update_script,
+            build_portable_swap_script,
+            download_update_asset,
+            evaluate_update_availability,
+            extract_commit_sha,
+            launch_windows_update_install,
+            normalize_update_mode,
+            parse_release_document,
+            parse_semver,
+            parse_sha256sums,
+        )
+
+        # Update mode normalization
+        self.assertEqual(normalize_update_mode("manual"), UPDATE_MODE_MANUAL)
+        self.assertEqual(normalize_update_mode("auto_check"), UPDATE_MODE_AUTO_CHECK)
+        self.assertEqual(normalize_update_mode("auto_install"), UPDATE_MODE_AUTO_INSTALL)
+        self.assertEqual(normalize_update_mode("unknown"), UPDATE_MODE_AUTO_CHECK)
+
+        # Semver, commit SHA, and SHA256SUMS parsing
+        self.assertEqual(parse_semver("v1.2.3"), (1, 2, 3))
+        self.assertEqual(parse_semver("0.8"), (0, 8, 0))
+        self.assertEqual(extract_commit_sha("Sparklet Latest Release (5c470fb)"), "5c470fb")
+        good_sha = "a" * 64
+        other_sha = "b" * 64
+        sums = parse_sha256sums(f"{good_sha}  Sparklet-Windows-Portable.exe\n{other_sha} *Sparklet-Windows-Setup.exe\n")
+        self.assertEqual(sums["Sparklet-Windows-Portable.exe"], good_sha)
+        self.assertEqual(sums["Sparklet-Windows-Setup.exe"], other_sha)
+
+        # Release document parsing picks matching Windows edition
+        release_doc = {
+            "tag_name": "latest",
+            "name": "Sparklet Latest Release (9f8e7d6)",
+            "html_url": "https://github.com/Kabifff/Sparklet/releases/tag/latest",
+            "body": "Includes auto-update engine.",
+            "published_at": "2027-01-01T12:00:00Z",
+            "assets": [
+                {
+                    "name": "Sparklet-Windows-Portable.exe",
+                    "browser_download_url": "https://example.com/Sparklet-Windows-Portable.exe",
+                    "size": 123456,
+                    "digest": f"sha256:{good_sha}",
+                    "updated_at": "2027-01-01T12:00:00Z",
+                },
+                {
+                    "name": "Sparklet-Windows-Setup.exe",
+                    "browser_download_url": "https://example.com/Sparklet-Windows-Setup.exe",
+                    "size": 234567,
+                    "digest": f"sha256:{other_sha}",
+                    "updated_at": "2027-01-01T12:00:00Z",
+                },
+            ],
+        }
+        portable_rel = parse_release_document(release_doc, is_portable=True)
+        setup_rel = parse_release_document(release_doc, is_portable=False)
+        self.assertEqual(portable_rel.asset_name, "Sparklet-Windows-Portable.exe")
+        self.assertEqual(portable_rel.sha256, good_sha)
+        self.assertEqual(portable_rel.commit_sha, "9f8e7d6")
+        self.assertEqual(setup_rel.asset_name, "Sparklet-Windows-Setup.exe")
+        self.assertEqual(setup_rel.sha256, other_sha)
+
+        # Evaluation scenarios
+        local_same_sha = LocalBuildInfo("0.8.0", "1111111", "2026-12-01T00:00:00Z", True, True, Path("/tmp/a.exe"), good_sha)
+        self.assertFalse(evaluate_update_availability(local_same_sha, portable_rel).update_available)
+
+        local_same_commit = LocalBuildInfo("0.8.0", "9f8e7d6", "2026-12-01T00:00:00Z", False, True, Path("/tmp/s.exe"), "")
+        self.assertFalse(evaluate_update_availability(local_same_commit, setup_rel).update_available)
+
+        local_older = LocalBuildInfo("0.8.0", "5c470fb", "2026-12-31T00:00:00Z", False, True, Path("/tmp/s.exe"), "")
+        res_new = evaluate_update_availability(local_older, setup_rel)
+        self.assertTrue(res_new.update_available)
+        self.assertFalse(res_new.skipped)
+
+        res_skipped = evaluate_update_availability(local_older, setup_rel, config={"skipped_update_id": other_sha})
+        self.assertTrue(res_skipped.update_available)
+        self.assertTrue(res_skipped.skipped)
+
+        res_installed = evaluate_update_availability(local_older, setup_rel, config={"last_installed_update_sha256": other_sha})
+        self.assertFalse(res_installed.update_available)
+
+        # Semver tag upgrade
+        semver_rel = ReleaseUpdateInfo(
+            tag_name="v0.9.0",
+            release_name="Sparklet v0.9.0",
+            version_label="v0.9.0",
+            commit_sha="",
+            html_url="https://example.com",
+            notes="",
+            asset_name="Sparklet-Windows-Setup.exe",
+            download_url="https://example.com/setup.exe",
+            size_bytes=1024,
+            sha256="",
+            updated_at="2027-01-02T00:00:00Z",
+        )
+        self.assertTrue(evaluate_update_availability(local_older, semver_rel).update_available)
+
+        # Verified download + SHA-256 mismatch rejection via local HTTP server
+        payload = b"MZ_FAKE_SPARKLET_UPDATE_BINARY" * 256
+        payload_sha = hashlib.sha256(payload).hexdigest()
+
+        class _Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), _Handler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                upd_dir = Path(tmp) / "updates"
+                ok_rel = ReleaseUpdateInfo(
+                    tag_name="latest",
+                    release_name="Sparklet Latest (9f8e7d6)",
+                    version_label="latest (9f8e7d6)",
+                    commit_sha="9f8e7d6",
+                    html_url="https://example.com",
+                    notes="",
+                    asset_name="Sparklet-Windows-Portable.exe",
+                    download_url=f"http://127.0.0.1:{port}/Sparklet-Windows-Portable.exe",
+                    size_bytes=len(payload),
+                    sha256=payload_sha,
+                    updated_at="2027-01-01T12:00:00Z",
+                )
+                downloaded = download_update_asset(ok_rel, upd_dir)
+                self.assertTrue(downloaded.is_file())
+                self.assertEqual(downloaded.read_bytes(), payload)
+
+                bad_rel = ReleaseUpdateInfo(
+                    tag_name="latest",
+                    release_name="Sparklet Latest (bad)",
+                    version_label="latest (bad)",
+                    commit_sha="bad1234",
+                    html_url="https://example.com",
+                    notes="",
+                    asset_name="Sparklet-Bad.exe",
+                    download_url=f"http://127.0.0.1:{port}/Sparklet-Bad.exe",
+                    size_bytes=len(payload),
+                    sha256="0" * 64,
+                    updated_at="2027-01-01T12:00:00Z",
+                )
+                with self.assertRaises(UpdateError):
+                    download_update_asset(bad_rel, upd_dir)
+                self.assertFalse((upd_dir / "Sparklet-Bad.exe.part").exists())
+
+                # Batch scripts & non-frozen fallback
+                portable_cmd = build_portable_swap_script(4321, downloaded, Path(tmp) / "Sparklet-Windows-Portable.exe")
+                self.assertIn("set PID=4321", portable_cmd)
+                self.assertIn("move /y", portable_cmd)
+                self.assertIn('start "" "%TARGET_EXE%"', portable_cmd)
+
+                setup_cmd = build_installer_update_script(4321, downloaded, Path(tmp) / "Sparklet.exe", silent=True)
+                self.assertIn("/VERYSILENT /SP- /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS", setup_cmd)
+                self.assertIn("Sparklet.exe", setup_cmd)
+
+                non_frozen = LocalBuildInfo("0.8.0", "5c470fb", "", False, False, None, "")
+                self.assertEqual(launch_windows_update_install(downloaded, non_frozen, upd_dir), "downloaded_only")
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":

@@ -392,6 +392,36 @@ def build_stylesheet(p: SparkletPalette, body_family: str = "Segoe UI") -> str:
         background-color: {p.cobalt};
         border-color: {p.cobalt};
     }}
+    QRadioButton {{
+        spacing: 8px;
+        background: transparent;
+        padding: 3px 0px;
+    }}
+    QRadioButton::indicator {{
+        width: 15px;
+        height: 15px;
+        border: 1.5px solid {p.border};
+        border-radius: 8px;
+        background-color: {p.recessed};
+    }}
+    QRadioButton::indicator:checked {{
+        background-color: {p.cobalt};
+        border-color: {p.cobalt};
+    }}
+    QProgressBar {{
+        background-color: {p.recessed};
+        border: 1px solid {p.border};
+        border-radius: 4px;
+        text-align: center;
+        color: {p.ink};
+        height: 20px;
+        font-size: 8.75pt;
+        font-weight: 600;
+    }}
+    QProgressBar::chunk {{
+        background-color: {p.tangerine};
+        border-radius: 3px;
+    }}
     QScrollArea {{
         border: none;
         background: transparent;

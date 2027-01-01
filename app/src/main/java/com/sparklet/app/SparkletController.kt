@@ -4,6 +4,9 @@ package com.sparklet.app
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import com.sparklet.app.data.AppReleaseInfo
+import com.sparklet.app.data.AppUpdateManager
+import com.sparklet.app.data.AppUpdateMode
 import com.sparklet.app.data.CatalogRepository
 import com.sparklet.app.data.Esp32ChipFamily
 import com.sparklet.app.data.Esp32Resource
@@ -58,6 +61,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -66,6 +70,15 @@ data class SparkletUiState(
     val editionBadge: String = BuildConfig.EDITION_BADGE,
     val isFullEdition: Boolean = BuildConfig.IS_FULL_EDITION,
     val webhooksSupported: Boolean = BuildConfig.ENABLE_WEBHOOKS,
+    val selfUpdateInstallSupported: Boolean = BuildConfig.ENABLE_SELF_UPDATE_INSTALL,
+    val appUpdateMode: AppUpdateMode = AppUpdateMode.AUTO_CHECK,
+    val isCheckingAppUpdate: Boolean = false,
+    val isDownloadingAppUpdate: Boolean = false,
+    val appUpdateDownloadFraction: Float = 0f,
+    val appUpdateStatus: String = "",
+    val appUpdateAvailable: Boolean = false,
+    val latestAppRelease: AppReleaseInfo? = null,
+    val pendingApkInstallPath: String? = null,
     val fontPreset: SparkletFontPreset = SparkletFontPreset.RIGHTEOUS,
     val soundEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
@@ -141,6 +154,7 @@ class SparkletController(context: Context) {
 
     private val store = SparkletLocalStore(appContext)
     private val catalogRepo = CatalogRepository(appContext, store)
+    private val updateManager = AppUpdateManager(appContext)
     private val usbManager = UsbEsp32Manager(appContext, onLog = ::appendLog)
     private val mdnsDiscovery = OtaMdnsDiscovery(appContext, onLog = ::appendLog)
 
@@ -155,8 +169,10 @@ class SparkletController(context: Context) {
 
     private var flashJob: Job? = null
     private var monitorJob: Job? = null
+    private var updateJob: Job? = null
     private var loadedRamStub: EspRamStub? = null
     private var lastAutoBatchBoardId: Int? = null
+    private var hasRunStartupUpdateCheck: Boolean = false
 
     @Volatile
     private var activeMonitorTransport: AndroidUsbSerialTransport? = null
@@ -172,7 +188,16 @@ class SparkletController(context: Context) {
         val firstId = all.firstOrNull()?.id.orEmpty()
         val history = store.loadFlashHistory()
 
+        val savedUpdateMode = store.loadAppUpdateMode().let { m ->
+            if (!BuildConfig.ENABLE_SELF_UPDATE_INSTALL && m == AppUpdateMode.AUTO_DOWNLOAD_INSTALL) {
+                AppUpdateMode.AUTO_CHECK
+            } else {
+                m
+            }
+        }
+
         _uiState.value = SparkletUiState(
+            appUpdateMode = savedUpdateMode,
             fontPreset = savedPreset,
             soundEnabled = store.isSoundEnabled(),
             hapticsEnabled = store.isHapticsEnabled(),
@@ -243,6 +268,12 @@ class SparkletController(context: Context) {
     fun start() {
         usbManager.startListening()
         syncCatalog(forceRefresh = false)
+        if (!hasRunStartupUpdateCheck) {
+            hasRunStartupUpdateCheck = true
+            if (_uiState.value.appUpdateMode != AppUpdateMode.MANUAL) {
+                checkForAppUpdates(interactive = false)
+            }
+        }
     }
 
     fun stop() {
@@ -252,10 +283,151 @@ class SparkletController(context: Context) {
     }
 
     fun destroy() {
+        updateJob?.cancel()
         cancelFlash()
         stop()
         scope.cancel()
     }
+
+    fun setAppUpdateMode(mode: AppUpdateMode) {
+        val effective = if (!BuildConfig.ENABLE_SELF_UPDATE_INSTALL && mode == AppUpdateMode.AUTO_DOWNLOAD_INSTALL) {
+            AppUpdateMode.AUTO_CHECK
+        } else {
+            mode
+        }
+        store.saveAppUpdateMode(effective)
+        _uiState.update { it.copy(appUpdateMode = effective) }
+        appendLog("App update preference: ${effective.label}")
+        if (effective != AppUpdateMode.MANUAL && _uiState.value.latestAppRelease == null) {
+            checkForAppUpdates(interactive = false)
+        } else if (effective == AppUpdateMode.AUTO_DOWNLOAD_INSTALL &&
+            BuildConfig.ENABLE_SELF_UPDATE_INSTALL &&
+            _uiState.value.appUpdateAvailable &&
+            !_uiState.value.isFlashing
+        ) {
+            downloadAndInstallAppUpdate()
+        }
+    }
+
+    fun checkForAppUpdates(interactive: Boolean = true) {
+        if (updateJob?.isActive == true) return
+        updateJob = scope.launch {
+            _uiState.update {
+                it.copy(
+                    isCheckingAppUpdate = true,
+                    appUpdateStatus = if (interactive) "Checking GitHub Releases…" else it.appUpdateStatus,
+                )
+            }
+            runCatching {
+                updateManager.checkForUpdates(
+                    isFullEdition = BuildConfig.IS_FULL_EDITION,
+                    currentVersion = BuildConfig.VERSION_NAME,
+                    currentCommit = BuildConfig.BUILD_COMMIT,
+                    builtAtUtc = BuildConfig.BUILD_TIMESTAMP_UTC,
+                    skippedId = store.loadSkippedUpdateId(),
+                    lastInstalledSha = store.loadLastInstalledUpdateSha(),
+                )
+            }.onSuccess { result ->
+                _uiState.update {
+                    it.copy(
+                        isCheckingAppUpdate = false,
+                        appUpdateAvailable = result.updateAvailable && (interactive || !result.skipped),
+                        latestAppRelease = result.release,
+                        appUpdateStatus = result.summary,
+                    )
+                }
+                if (result.updateAvailable) {
+                    appendLog("App update: ${result.summary}")
+                    val rel = result.release
+                    if (!interactive &&
+                        !result.skipped &&
+                        rel != null &&
+                        _uiState.value.appUpdateMode == AppUpdateMode.AUTO_DOWNLOAD_INSTALL &&
+                        BuildConfig.ENABLE_SELF_UPDATE_INSTALL &&
+                        !_uiState.value.isFlashing
+                    ) {
+                        performApkDownloadAndInstall(rel)
+                    }
+                } else if (interactive) {
+                    appendLog("App update: ${result.summary}")
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isCheckingAppUpdate = false,
+                        appUpdateStatus = if (interactive) "Update check failed: ${err.message}" else it.appUpdateStatus,
+                    )
+                }
+                if (interactive) {
+                    appendLog("App update check failed: ${err.message}")
+                }
+            }
+        }
+    }
+
+    fun downloadAndInstallAppUpdate() {
+        if (!BuildConfig.ENABLE_SELF_UPDATE_INSTALL) return
+        val release = _uiState.value.latestAppRelease ?: return
+        if (updateJob?.isActive == true) return
+        updateJob = scope.launch {
+            performApkDownloadAndInstall(release)
+        }
+    }
+
+    private suspend fun performApkDownloadAndInstall(release: AppReleaseInfo) {
+        _uiState.update {
+            it.copy(
+                isDownloadingAppUpdate = true,
+                appUpdateDownloadFraction = 0f,
+                appUpdateStatus = "Downloading ${release.assetName}…",
+            )
+        }
+        runCatching {
+            updateManager.downloadAndVerifyApk(release) { frac ->
+                _uiState.update { it.copy(appUpdateDownloadFraction = frac) }
+            }
+        }.onSuccess { apkFile ->
+            if (release.sha256.isNotBlank()) {
+                store.saveLastInstalledUpdateSha(release.sha256)
+            }
+            store.saveSkippedUpdateId("")
+            _uiState.update {
+                it.copy(
+                    isDownloadingAppUpdate = false,
+                    appUpdateDownloadFraction = 1f,
+                    appUpdateStatus = "Verified ${release.assetName} (SHA-256 OK) — launching installer…",
+                    pendingApkInstallPath = apkFile.absolutePath,
+                )
+            }
+            appendLog("Verified ${release.assetName} — opening Android package installer ★")
+        }.onFailure { err ->
+            _uiState.update {
+                it.copy(
+                    isDownloadingAppUpdate = false,
+                    appUpdateStatus = "Download failed: ${err.message}",
+                )
+            }
+            appendLog("Update download failed: ${err.message}")
+        }
+    }
+
+    fun skipLatestAppUpdate() {
+        val release = _uiState.value.latestAppRelease ?: return
+        val id = release.sha256.ifBlank { release.commitSha.ifBlank { release.tagName } }
+        store.saveSkippedUpdateId(id)
+        _uiState.update {
+            it.copy(
+                appUpdateAvailable = false,
+                appUpdateStatus = "Skipped ${release.releaseName} — tap Check Now anytime to install.",
+            )
+        }
+    }
+
+    fun consumePendingApkInstall() {
+        _uiState.update { it.copy(pendingApkInstallPath = null) }
+    }
+
+    fun buildInstallApkIntent(path: String) = updateManager.buildInstallApkIntent(File(path))
 
     fun selectFontPreset(preset: SparkletFontPreset) {
         _uiState.update { it.copy(fontPreset = preset) }

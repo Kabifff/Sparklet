@@ -13,6 +13,7 @@
 - **8. Telemetry Maps, Webhooks & Support Bundles** — Export WiGLE/NMEA logs to KML/GeoJSON, configure flash alerts, and create redacted bug reports.
 - **9. Supported Chips & Flash Offset Reference** — Complete reference table for all 11 Espressif chips, bootloader offsets, and USB bridge VID/PIDs.
 - **10. Troubleshooting & Keyboard Shortcuts** — Fix sync errors, bootloops, missing COM ports, and learn every keyboard shortcut.
+- **11. Application Updates & Auto-Update Modes** — Check for updates on demand, enable automatic update checks, or automatically download and install verified Sparklet updates.
 
 ---
 
@@ -343,6 +344,39 @@ Need to troubleshoot a tricky board or file an issue?
 | **`Ctrl + 3`** | Switch to **03 · Serial & Lab** |
 | **`Ctrl + F`** | Jump to Catalog search bar |
 | **`Ctrl + R`** | Scan COM ports |
+| **`Ctrl + U`** | Open **Sparklet App Updates** manager |
 | **`Ctrl + Shift + S`** | Sync live firmware catalog from GitHub |
 | **`Ctrl + D`** | Toggle Lab Day / Orbit Night theme |
 | **`Esc`** | Close active dialog or Help window |
+
+---
+
+# Application Updates & Auto-Update Modes
+
+Sparklet includes a built-in update manager that checks official **GitHub Releases** (`Kabifff/Sparklet`) and verifies every downloaded binary with **SHA-256** before installation.
+
+## Opening the Update Manager
+- **Windows 11**: Click **`⬆ Updates`** (or **`★ Update Ready`** when a new build is detected) in the top header bar, press **`Ctrl+U`**, or scroll to **Sparklet App Updates** on **Tab 03 · Serial & Lab**.
+- **Android**: Tap the circular **`↑`** button (or **`★ UPD`** badge) in the top header bar, or open **Sparklet App Updates** on **Tab 03 · Serial & Lab**.
+
+## Three Update Modes
+Choose the behavior that fits your lab workflow:
+
+1. **Manual only (check on demand)**
+   - Sparklet never checks for app updates in the background.
+   - Click **Check Now** anytime to check GitHub Releases and decide whether to download and install.
+2. **Check for updates automatically** *(default)*
+   - Checks GitHub Releases shortly after startup (and periodically every 6 hours while Windows Sparklet stays open).
+   - When a newer build is found, the top header button highlights as **`★ Update Ready`** (Windows) or **`★ UPD`** (Android) without interrupting your work.
+3. **Check for, download & install updates automatically**
+   - Checks automatically, downloads the matching release binary, and verifies its **SHA-256** digest.
+   - **Never interrupts active ESP32 flashing**: if a flash, probe, or backup job is running, installation waits until the job finishes cleanly.
+
+## Platform & Edition Behavior
+- **Windows 11 — Installed Edition (`Sparklet-Windows-Setup.exe`)**: Downloads the verified Inno Setup installer, closes Sparklet cleanly, runs the silent upgrade, and relaunches the updated app.
+- **Windows 11 — Portable Edition (`Sparklet-Windows-Portable.exe`)**: Downloads the verified portable `.exe`, safely swaps it in place (keeping a `.bak` backup during replacement), and relaunches directly from your portable folder.
+- **Android — Full Edition (`Sparklet-Full-Android.apk`)**: Supports all 3 modes; verifies the APK SHA-256 and launches the Android system package installer via `FileProvider`.
+- **Android — F-Droid FOSS Edition**: Supports **Manual** and **Automatic Check** modes and opens the GitHub Releases page (no `REQUEST_INSTALL_PACKAGES` self-install permission is requested, keeping the build 100% F-Droid compliant).
+
+## Skipping a Build
+Click **Skip Build** inside the Update Manager to silence notifications for the current release until a newer build is published. You can still install it anytime by clicking **Check Now**.

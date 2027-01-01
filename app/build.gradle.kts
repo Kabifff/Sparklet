@@ -9,12 +9,25 @@ android {
     namespace = "com.sparklet.app"
     compileSdk = 35
 
+    val gitCommitSha = (System.getenv("GITHUB_SHA")?.take(7))
+        ?: runCatching {
+            val proc = ProcessBuilder("git", "rev-parse", "--short=7", "HEAD")
+                .directory(rootProject.projectDir)
+                .redirectErrorStream(true)
+                .start()
+            proc.inputStream.bufferedReader().readText().trim().take(7)
+        }.getOrDefault("")
+    val buildUtc = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()
+
     defaultConfig {
         applicationId = "com.sparklet.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 8
         versionName = "0.8.0"
+
+        buildConfigField("String", "BUILD_COMMIT", "\"$gitCommitSha\"")
+        buildConfigField("String", "BUILD_TIMESTAMP_UTC", "\"$buildUtc\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -34,6 +47,7 @@ android {
             buildConfigField("boolean", "IS_FULL_EDITION", "false")
             buildConfigField("boolean", "ENABLE_WEBHOOKS", "false")
             buildConfigField("boolean", "ENABLE_EXTENDED_CATALOG", "false")
+            buildConfigField("boolean", "ENABLE_SELF_UPDATE_INSTALL", "false")
         }
         create("full") {
             dimension = "edition"
@@ -44,6 +58,7 @@ android {
             buildConfigField("boolean", "IS_FULL_EDITION", "true")
             buildConfigField("boolean", "ENABLE_WEBHOOKS", "true")
             buildConfigField("boolean", "ENABLE_EXTENDED_CATALOG", "true")
+            buildConfigField("boolean", "ENABLE_SELF_UPDATE_INSTALL", "true")
         }
     }
 

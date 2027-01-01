@@ -2,6 +2,7 @@
 package com.sparklet.app
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -10,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +34,17 @@ class MainActivity : ComponentActivity() {
             val state by controller.uiState.collectAsState()
             val systemDark = isSystemInDarkTheme()
             var isDarkTheme by rememberSaveable { mutableStateOf(systemDark) }
+
+            // Launch Android system package installer automatically when a verified APK update is ready (Full Edition)
+            LaunchedEffect(state.pendingApkInstallPath) {
+                val apkPath = state.pendingApkInstallPath
+                if (apkPath != null) {
+                    controller.consumePendingApkInstall()
+                    runCatching {
+                        startActivity(controller.buildInstallApkIntent(apkPath))
+                    }
+                }
+            }
 
             // Keep screen awake during active USB-C flashing, flash backups, Wi-Fi OTA, and UART monitoring
             val keepAwake = state.isFlashing || state.isMonitoringSerial
@@ -58,6 +71,11 @@ class MainActivity : ComponentActivity() {
                         onSelectFontPreset = controller::selectFontPreset,
                         onSetSoundEnabled = controller::setSoundEnabled,
                         onSetHapticsEnabled = controller::setHapticsEnabled,
+                        onSetAppUpdateMode = controller::setAppUpdateMode,
+                        onCheckForAppUpdates = { controller.checkForAppUpdates(interactive = true) },
+                        onDownloadAndInstallAppUpdate = controller::downloadAndInstallAppUpdate,
+                        onSkipAppUpdate = controller::skipLatestAppUpdate,
+                        onOpenExternalUrl = ::openExternalUrl,
                         onSetManualBootMode = controller::setManualBootMode,
                         onScanUsb = controller::scanUsbDevices,
                         onSelectBoard = controller::selectBoard,
@@ -157,5 +175,11 @@ class MainActivity : ComponentActivity() {
             putExtra(Intent.EXTRA_TEXT, text)
         }
         startActivity(Intent.createChooser(sendIntent, "Share Sparklet ESP32 Profile"))
+    }
+
+    private fun openExternalUrl(url: String) {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
     }
 }

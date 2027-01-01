@@ -98,6 +98,25 @@ class SparkletLocalStore(context: Context) {
         prefs.edit().putBoolean(KEY_WEBHOOK_ENABLED, enabled).apply()
     }
 
+    fun loadAppUpdateMode(): AppUpdateMode =
+        AppUpdateMode.fromPref(prefs.getString(KEY_APP_UPDATE_MODE, null))
+
+    fun saveAppUpdateMode(mode: AppUpdateMode) {
+        prefs.edit().putString(KEY_APP_UPDATE_MODE, mode.prefValue).apply()
+    }
+
+    fun loadSkippedUpdateId(): String = prefs.getString(KEY_SKIPPED_UPDATE_ID, "") ?: ""
+
+    fun saveSkippedUpdateId(id: String) {
+        prefs.edit().putString(KEY_SKIPPED_UPDATE_ID, id.trim()).apply()
+    }
+
+    fun loadLastInstalledUpdateSha(): String = prefs.getString(KEY_LAST_INSTALLED_UPDATE_SHA, "") ?: ""
+
+    fun saveLastInstalledUpdateSha(sha: String) {
+        prefs.edit().putString(KEY_LAST_INSTALLED_UPDATE_SHA, sha.trim()).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "sparklet_preferences"
         private const val KEY_MANUAL_RESOURCES = "manual_esp32_resources_v1"
@@ -111,5 +130,8 @@ class SparkletLocalStore(context: Context) {
         private const val KEY_HAPTICS_ENABLED = "retro_haptics_enabled_v1"
         private const val KEY_WEBHOOK_URL = "full_webhook_url_v1"
         private const val KEY_WEBHOOK_ENABLED = "full_webhook_enabled_v1"
+        private const val KEY_APP_UPDATE_MODE = "app_update_mode_v1"
+        private const val KEY_SKIPPED_UPDATE_ID = "app_update_skipped_id_v1"
+        private const val KEY_LAST_INSTALLED_UPDATE_SHA = "app_update_last_installed_sha_v1"
     }
 }
