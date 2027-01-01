@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "catalogName": "Sparklet Live ESP32 Firmware Database",
-  "generatedAt": "2027-01-01T05:01:45Z",
+  "generatedAt": "2027-01-01T14:24:25Z",
   "entryCount": 90,
   "entries": [
     {
@@ -415,7 +415,7 @@
     {
       "id": "tasmota-esp32-factory",
       "name": "Tasmota32 Factory (ESP32)",
-      "version": "release-677559b",
+      "version": "release-c99a8c3",
       "chip": "ESP32",
       "boardModel": "Generic DevKit",
       "editionTier": "core",
@@ -429,12 +429,12 @@
       "projectUrl": "https://tasmota.github.io/docs/",
       "license": "GPL-3.0",
       "sourceRepo": "tasmota/install",
-      "publishedAt": "2027-01-01T00:09:33Z"
+      "publishedAt": "2027-01-01T11:26:36Z"
     },
     {
       "id": "tasmota-esp32-s3-factory",
       "name": "Tasmota32 Factory (ESP32-S3)",
-      "version": "release-677559b",
+      "version": "release-c99a8c3",
       "chip": "ESP32-S3",
       "boardModel": "Generic DevKit",
       "editionTier": "core",
@@ -448,12 +448,12 @@
       "projectUrl": "https://tasmota.github.io/docs/",
       "license": "GPL-3.0",
       "sourceRepo": "tasmota/install",
-      "publishedAt": "2027-01-01T00:09:33Z"
+      "publishedAt": "2027-01-01T11:26:36Z"
     },
     {
       "id": "tasmota-esp32-c3-factory",
       "name": "Tasmota32 Factory (ESP32-C3)",
-      "version": "release-677559b",
+      "version": "release-c99a8c3",
       "chip": "ESP32-C3",
       "boardModel": "Generic DevKit",
       "editionTier": "core",
@@ -467,12 +467,12 @@
       "projectUrl": "https://tasmota.github.io/docs/",
       "license": "GPL-3.0",
       "sourceRepo": "tasmota/install",
-      "publishedAt": "2027-01-01T00:09:33Z"
+      "publishedAt": "2027-01-01T11:26:36Z"
     },
     {
       "id": "tasmota-esp32-c6-factory",
       "name": "Tasmota32 Factory (ESP32-C6)",
-      "version": "release-677559b",
+      "version": "release-c99a8c3",
       "chip": "ESP32-C6",
       "boardModel": "Generic DevKit",
       "editionTier": "core",
@@ -486,7 +486,7 @@
       "projectUrl": "https://tasmota.github.io/docs/",
       "license": "GPL-3.0",
       "sourceRepo": "tasmota/install",
-      "publishedAt": "2027-01-01T00:09:33Z"
+      "publishedAt": "2027-01-01T11:26:36Z"
     },
     {
       "id": "m5launcher-cyd-2432s028",
@@ -640,7 +640,7 @@
       "projectUrl": "https://circuitpython.org/board/espressif_esp32_devkitc_v4_wroom_32e/",
       "license": "MIT",
       "sourceRepo": "adafruit/circuitpython",
-      "publishedAt": "2027-01-01T05:01:38Z"
+      "publishedAt": "2027-01-01T14:24:15Z"
     },
     {
       "id": "circuitpython-esp32-s3",
@@ -659,7 +659,7 @@
       "projectUrl": "https://circuitpython.org/board/espressif_esp32s3_devkitc_1_n8/",
       "license": "MIT",
       "sourceRepo": "adafruit/circuitpython",
-      "publishedAt": "2027-01-01T05:01:39Z"
+      "publishedAt": "2027-01-01T14:24:15Z"
     },
     {
       "id": "circuitpython-esp32-s2",
@@ -678,7 +678,7 @@
       "projectUrl": "https://circuitpython.org/board/espressif_esp32s2_devkitc_1_n4/",
       "license": "MIT",
       "sourceRepo": "adafruit/circuitpython",
-      "publishedAt": "2027-01-01T05:01:39Z"
+      "publishedAt": "2027-01-01T14:24:16Z"
     },
     {
       "id": "circuitpython-esp32-c3",
@@ -697,7 +697,7 @@
       "projectUrl": "https://circuitpython.org/board/espressif_esp32c3_devkitm_1_n4/",
       "license": "MIT",
       "sourceRepo": "adafruit/circuitpython",
-      "publishedAt": "2027-01-01T05:01:39Z"
+      "publishedAt": "2027-01-01T14:24:16Z"
     },
     {
       "id": "circuitpython-esp32-c6",
@@ -716,7 +716,7 @@
       "projectUrl": "https://circuitpython.org/board/espressif_esp32c6_devkitc_1_n8/",
       "license": "MIT",
       "sourceRepo": "adafruit/circuitpython",
-      "publishedAt": "2027-01-01T05:01:39Z"
+      "publishedAt": "2027-01-01T14:24:17Z"
     },
     {
       "id": "circuitpython-m5cardputer",
@@ -735,7 +735,7 @@
       "projectUrl": "https://circuitpython.org/board/m5stack_cardputer/",
       "license": "MIT",
       "sourceRepo": "adafruit/circuitpython",
-      "publishedAt": "2027-01-01T05:01:39Z"
+      "publishedAt": "2027-01-01T14:24:17Z"
     },
     {
       "id": "meshcore-heltec-v3",
