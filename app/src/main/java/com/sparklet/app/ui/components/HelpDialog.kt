@@ -152,7 +152,7 @@ TROUBLESHOOTING:
 4. SHA-256 mismatch: Tap Sync Live DB to refresh release metadata from GitHub.
         """.trimIndent(),
     ),
-    HelpTopic(
+    SparkletHelpTopic(
         id = "app_updates",
         title = "7. App Updates & Auto-Update Modes",
         body = """
