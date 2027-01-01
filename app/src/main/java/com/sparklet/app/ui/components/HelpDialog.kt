@@ -131,7 +131,7 @@ SERIAL CONSOLE & 6-CHANNEL CRT OSCILLOSCOPE:
 • Stream labeled numbers (e.g. "temp:24.5 rssi:-58") or CSV numbers ("1.5, 2.5, 3.0") to graph up to 6 live channels on the CRT oscilloscope.
 
 WARDRIVE MAPS & SUPPORT BUNDLES:
-• Convert WiGLE CSV or NMEA $GPGGA/$GNGGA logs into KML 2.2 or GeoJSON maps.
+• Convert WiGLE CSV or NMEA ${'$'}GPGGA/${'$'}GNGGA logs into KML 2.2 or GeoJSON maps.
 • Export redacted Support Bundles (masking MACs, IPs, passwords, and webhook tokens) for troubleshooting.
         """.trimIndent(),
     ),
