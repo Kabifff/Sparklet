@@ -105,6 +105,27 @@ class SparkletLocalStore(context: Context) {
         prefs.edit().putString(KEY_APP_UPDATE_MODE, mode.prefValue).apply()
     }
 
+    fun loadAppUpdateCheckOnStartup(): Boolean =
+        prefs.getBoolean(KEY_APP_UPDATE_CHECK_STARTUP, true)
+
+    fun saveAppUpdateCheckOnStartup(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_APP_UPDATE_CHECK_STARTUP, enabled).apply()
+    }
+
+    fun loadAppUpdateInterval(): AppUpdateInterval =
+        AppUpdateInterval.fromPref(prefs.getString(KEY_APP_UPDATE_INTERVAL, null))
+
+    fun saveAppUpdateInterval(interval: AppUpdateInterval) {
+        prefs.edit().putString(KEY_APP_UPDATE_INTERVAL, interval.prefValue).apply()
+    }
+
+    fun loadLastUpdateCheckEpochMs(): Long =
+        prefs.getLong(KEY_APP_UPDATE_LAST_CHECK_MS, 0L)
+
+    fun saveLastUpdateCheckEpochMs(epochMs: Long) {
+        prefs.edit().putLong(KEY_APP_UPDATE_LAST_CHECK_MS, epochMs).apply()
+    }
+
     fun loadSkippedUpdateId(): String = prefs.getString(KEY_SKIPPED_UPDATE_ID, "") ?: ""
 
     fun saveSkippedUpdateId(id: String) {
@@ -131,6 +152,9 @@ class SparkletLocalStore(context: Context) {
         private const val KEY_WEBHOOK_URL = "full_webhook_url_v1"
         private const val KEY_WEBHOOK_ENABLED = "full_webhook_enabled_v1"
         private const val KEY_APP_UPDATE_MODE = "app_update_mode_v1"
+        private const val KEY_APP_UPDATE_CHECK_STARTUP = "app_update_check_startup_v1"
+        private const val KEY_APP_UPDATE_INTERVAL = "app_update_interval_v1"
+        private const val KEY_APP_UPDATE_LAST_CHECK_MS = "app_update_last_check_ms_v1"
         private const val KEY_SKIPPED_UPDATE_ID = "app_update_skipped_id_v1"
         private const val KEY_LAST_INSTALLED_UPDATE_SHA = "app_update_last_installed_sha_v1"
     }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -26,16 +28,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sparklet.app.BuildConfig
 import com.sparklet.app.data.AppReleaseInfo
 import com.sparklet.app.data.AppUpdateEvaluator
+import com.sparklet.app.data.AppUpdateInterval
 import com.sparklet.app.data.AppUpdateMode
 import com.sparklet.app.ui.theme.SparkletTheme
 
 @Composable
 fun AppUpdateDialog(
     updateMode: AppUpdateMode,
+    checkOnStartup: Boolean,
+    updateInterval: AppUpdateInterval,
     selfUpdateInstallSupported: Boolean,
     isChecking: Boolean,
     isDownloading: Boolean,
@@ -44,6 +51,8 @@ fun AppUpdateDialog(
     updateAvailable: Boolean,
     latestRelease: AppReleaseInfo?,
     onSelectMode: (AppUpdateMode) -> Unit,
+    onSetCheckOnStartup: (Boolean) -> Unit,
+    onSelectInterval: (AppUpdateInterval) -> Unit,
     onCheckNow: () -> Unit,
     onDownloadAndInstall: () -> Unit,
     onOpenReleaseUrl: (String) -> Unit,
@@ -56,6 +65,7 @@ fun AppUpdateDialog(
     } else {
         listOf(AppUpdateMode.MANUAL, AppUpdateMode.AUTO_CHECK)
     }
+    val autoEnabled = updateMode != AppUpdateMode.MANUAL
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -90,10 +100,10 @@ fun AppUpdateDialog(
                 ) {
                     Column(
                         modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = "UPDATE PREFERENCE",
+                            text = "UPDATE PREFERENCE (AUTO IS OPT-IN)",
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.seafoam,
                         )
@@ -118,6 +128,68 @@ fun AppUpdateDialog(
                                 )
                             }
                         }
+
+                        if (autoEnabled) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "AUTOMATIC CHECK SCHEDULE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.periwinkle,
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onSetCheckOnStartup(!checkOnStartup) },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(
+                                    checked = checkOnStartup,
+                                    onCheckedChange = onSetCheckOnStartup,
+                                )
+                                Text(
+                                    text = "Check on startup",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                AppUpdateInterval.entries.forEach { interval ->
+                                    val sel = interval == updateInterval
+                                    val chipShape = RoundedCornerShape(7.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(chipShape)
+                                            .background(
+                                                if (sel) colors.periwinkle.copy(alpha = 0.24f)
+                                                else MaterialTheme.colorScheme.surfaceContainer,
+                                            )
+                                            .border(
+                                                width = if (sel) 1.5.dp else 1.dp,
+                                                color = if (sel) colors.periwinkle else colors.panelBorder,
+                                                shape = chipShape,
+                                            )
+                                            .clickable { onSelectInterval(interval) }
+                                            .padding(horizontal = 3.dp, vertical = 6.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = interval.shortLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (sel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         if (!selfUpdateInstallSupported) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(

@@ -3,6 +3,7 @@ package com.sparklet.app
 
 import com.sparklet.app.data.AppReleaseInfo
 import com.sparklet.app.data.AppUpdateEvaluator
+import com.sparklet.app.data.AppUpdateInterval
 import com.sparklet.app.data.AppUpdateMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,12 +12,35 @@ import org.junit.Test
 
 class AppUpdateEvaluatorTest {
     @Test
-    fun updateModeRoundTripsFromPrefsWithSafeDefault() {
+    fun updateModeRoundTripsFromPrefsWithOptInManualDefault() {
         assertEquals(AppUpdateMode.MANUAL, AppUpdateMode.fromPref("manual"))
         assertEquals(AppUpdateMode.AUTO_CHECK, AppUpdateMode.fromPref("auto_check"))
         assertEquals(AppUpdateMode.AUTO_DOWNLOAD_INSTALL, AppUpdateMode.fromPref("auto_install"))
-        assertEquals(AppUpdateMode.AUTO_CHECK, AppUpdateMode.fromPref("invalid"))
-        assertEquals(AppUpdateMode.AUTO_CHECK, AppUpdateMode.fromPref(null))
+        assertEquals(AppUpdateMode.MANUAL, AppUpdateMode.fromPref("invalid"))
+        assertEquals(AppUpdateMode.MANUAL, AppUpdateMode.fromPref(null))
+    }
+
+    @Test
+    fun scheduleEvaluationCoversStartupAndSixTwelveTwentyFourHourAndWeeklyIntervals() {
+        assertEquals(AppUpdateInterval.STARTUP_ONLY, AppUpdateInterval.fromPref("startup_only"))
+        assertEquals(AppUpdateInterval.EVERY_6_HOURS, AppUpdateInterval.fromPref("6h"))
+        assertEquals(AppUpdateInterval.EVERY_12_HOURS, AppUpdateInterval.fromPref("12h"))
+        assertEquals(AppUpdateInterval.EVERY_24_HOURS, AppUpdateInterval.fromPref("24h"))
+        assertEquals(AppUpdateInterval.WEEKLY, AppUpdateInterval.fromPref("weekly"))
+        assertEquals(AppUpdateInterval.EVERY_24_HOURS, AppUpdateInterval.fromPref(null))
+
+        val now = 1_800_000_000_000L
+        assertFalse(AppUpdateEvaluator.shouldRunScheduledCheck(AppUpdateMode.MANUAL, true, AppUpdateInterval.EVERY_6_HOURS, 0L, now, true))
+        assertTrue(AppUpdateEvaluator.shouldRunScheduledCheck(AppUpdateMode.AUTO_CHECK, true, AppUpdateInterval.STARTUP_ONLY, now - 1_000L, now, true))
+        assertFalse(AppUpdateEvaluator.shouldRunScheduledCheck(AppUpdateMode.AUTO_CHECK, true, AppUpdateInterval.STARTUP_ONLY, 0L, now, false))
+        assertFalse(AppUpdateEvaluator.shouldRunScheduledCheck(AppUpdateMode.AUTO_DOWNLOAD_INSTALL, false, AppUpdateInterval.EVERY_6_HOURS, now - 3_600_000L, now, false))
+        assertTrue(AppUpdateEvaluator.shouldRunScheduledCheck(AppUpdateMode.AUTO_DOWNLOAD_INSTALL, false, AppUpdateInterval.EVERY_6_HOURS, now - 6L * 3_600_000L, now, false))
+        assertFalse(AppUpdateEvaluator.shouldRunScheduledCheck(AppUpdateMode.AUTO_CHECK, false, AppUpdateInterval.EVERY_12_HOURS, now - 11L * 3_600_000L, now, false))
+        assertTrue(AppUpdateEvaluator.shouldRunScheduledCheck(AppUpdateMode.AUTO_CHECK, false, AppUpdateInterval.EVERY_12_HOURS, now - 12L * 3_600_000L, now, false))
+        assertFalse(AppUpdateEvaluator.shouldRunScheduledCheck(AppUpdateMode.AUTO_CHECK, false, AppUpdateInterval.EVERY_24_HOURS, now - 23L * 3_600_000L, now, false))
+        assertTrue(AppUpdateEvaluator.shouldRunScheduledCheck(AppUpdateMode.AUTO_CHECK, false, AppUpdateInterval.EVERY_24_HOURS, now - 24L * 3_600_000L, now, false))
+        assertFalse(AppUpdateEvaluator.shouldRunScheduledCheck(AppUpdateMode.AUTO_CHECK, false, AppUpdateInterval.WEEKLY, now - 6L * 86_400_000L, now, false))
+        assertTrue(AppUpdateEvaluator.shouldRunScheduledCheck(AppUpdateMode.AUTO_CHECK, false, AppUpdateInterval.WEEKLY, now - 7L * 86_400_000L, now, false))
     }
 
     @Test

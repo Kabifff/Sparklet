@@ -72,6 +72,8 @@ class MainActivity : ComponentActivity() {
                         onSetSoundEnabled = controller::setSoundEnabled,
                         onSetHapticsEnabled = controller::setHapticsEnabled,
                         onSetAppUpdateMode = controller::setAppUpdateMode,
+                        onSetAppUpdateCheckOnStartup = controller::setAppUpdateCheckOnStartup,
+                        onSetAppUpdateInterval = controller::setAppUpdateInterval,
                         onCheckForAppUpdates = { controller.checkForAppUpdates(interactive = true) },
                         onDownloadAndInstallAppUpdate = controller::downloadAndInstallAppUpdate,
                         onSkipAppUpdate = controller::skipLatestAppUpdate,

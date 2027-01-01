@@ -112,16 +112,21 @@ from .theme import (
 )
 from .updater import (
     RELEASES_PAGE_URL,
+    UPDATE_INTERVAL_24H,
+    UPDATE_INTERVAL_LABELS,
     UPDATE_MODE_AUTO_CHECK,
     UPDATE_MODE_AUTO_INSTALL,
     UPDATE_MODE_LABELS,
     UPDATE_MODE_MANUAL,
+    VALID_UPDATE_INTERVALS,
     UpdateCheckResult,
     check_for_updates,
     download_update_asset,
     launch_windows_update_install,
     load_local_build_info,
+    normalize_update_interval,
     normalize_update_mode,
+    should_run_scheduled_check,
 )
 
 
@@ -885,14 +890,17 @@ class CatalogManagerDialog(QDialog):
 
 
 class UpdateDialog(QDialog):
-    """In-app Software Update Manager supporting manual check, auto-check, and auto-download/install."""
+    """In-app Software Update Manager supporting manual check, opt-in auto-check, and opt-in auto-install with schedule options."""
 
     def __init__(
         self,
         current_mode: str,
+        check_on_startup: bool,
+        check_interval: str,
         last_result: UpdateCheckResult | None,
         is_portable: bool,
         on_set_mode: Callable[[str], None],
+        on_set_schedule: Callable[[bool, str], None],
         on_check_now: Callable[[], None],
         on_download_install: Callable[[], None],
         on_skip_build: Callable[[], None],
@@ -901,6 +909,7 @@ class UpdateDialog(QDialog):
     ) -> None:
         super().__init__(parent)
         self._on_set_mode = on_set_mode
+        self._on_set_schedule = on_set_schedule
         self._on_check_now = on_check_now
         self._on_download_install = on_download_install
         self._on_skip_build = on_skip_build
@@ -909,7 +918,7 @@ class UpdateDialog(QDialog):
         self._last_result: UpdateCheckResult | None = last_result
 
         self.setWindowTitle("Sparklet Software Updates")
-        self.resize(650, 490)
+        self.resize(670, 540)
 
         lay = QVBoxLayout(self)
         lay.setSpacing(10)
@@ -922,13 +931,13 @@ class UpdateDialog(QDialog):
         hdr_row.addWidget(make_help_circle_button(lambda: self._on_open_help("app_updates"), "Updates Help (F1)"))
         lay.addLayout(hdr_row)
 
-        # Update Policy Radio Group
+        # Update Policy Radio Group + Automatic Schedule Options
         policy_card = QFrame()
         policy_card.setObjectName("PanelCard")
         policy_lay = QVBoxLayout(policy_card)
         policy_lay.setContentsMargins(12, 10, 12, 10)
-        policy_lay.setSpacing(5)
-        p_lbl = QLabel("UPDATE PREFERENCE")
+        policy_lay.setSpacing(6)
+        p_lbl = QLabel("UPDATE PREFERENCE (AUTOMATIC CHECKING IS OPT-IN)")
         p_lbl.setObjectName("SectionTitle")
         policy_lay.addWidget(p_lbl)
 
@@ -938,12 +947,31 @@ class UpdateDialog(QDialog):
         policy_lay.addWidget(self.rb_manual)
         policy_lay.addWidget(self.rb_auto_check)
         policy_lay.addWidget(self.rb_auto_install)
+
+        sched_row = QHBoxLayout()
+        sched_row.setContentsMargins(18, 4, 0, 0)
+        self.chk_startup = QCheckBox("Check on startup")
+        self.chk_startup.setChecked(bool(check_on_startup))
+        sched_row.addWidget(self.chk_startup)
+        sched_row.addSpacing(12)
+        sched_lbl = QLabel("Check interval:")
+        sched_lbl.setObjectName("MutedLabel")
+        sched_row.addWidget(sched_lbl)
+        self.interval_cb = QComboBox()
+        for key in VALID_UPDATE_INTERVALS:
+            self.interval_cb.addItem(UPDATE_INTERVAL_LABELS[key], key)
+        sched_row.addWidget(self.interval_cb, 1)
+        policy_lay.addLayout(sched_row)
         lay.addWidget(policy_card)
 
-        self._select_mode_radio(normalize_update_mode(current_mode))
+        norm_mode = normalize_update_mode(current_mode)
+        self._select_mode_radio(norm_mode)
+        self._sync_schedule_controls(norm_mode, check_on_startup, check_interval)
         self.rb_manual.toggled.connect(lambda on: on and self._on_set_mode(UPDATE_MODE_MANUAL))
         self.rb_auto_check.toggled.connect(lambda on: on and self._on_set_mode(UPDATE_MODE_AUTO_CHECK))
         self.rb_auto_install.toggled.connect(lambda on: on and self._on_set_mode(UPDATE_MODE_AUTO_INSTALL))
+        self.chk_startup.toggled.connect(lambda _v: self._emit_schedule())
+        self.interval_cb.currentIndexChanged.connect(lambda _i: self._emit_schedule())
 
         # Status & Release Details
         self.status_label = QLabel("Click 'Check for Updates Now' to query GitHub Releases.")
@@ -991,7 +1019,10 @@ class UpdateDialog(QDialog):
         f1 = QShortcut(QKeySequence(Qt.Key.Key_F1), self)
         f1.activated.connect(lambda: self._on_open_help("app_updates"))
 
-        self.update_view(last_result)
+        self.update_view(last_result, current_mode=norm_mode, check_on_startup=check_on_startup, check_interval=check_interval)
+
+    def _emit_schedule(self) -> None:
+        self._on_set_schedule(self.chk_startup.isChecked(), str(self.interval_cb.currentData() or UPDATE_INTERVAL_24H))
 
     def _select_mode_radio(self, mode: str) -> None:
         self.rb_manual.blockSignals(True)
@@ -1003,6 +1034,21 @@ class UpdateDialog(QDialog):
         self.rb_manual.blockSignals(False)
         self.rb_auto_check.blockSignals(False)
         self.rb_auto_install.blockSignals(False)
+
+    def _sync_schedule_controls(self, mode: str, check_on_startup: bool, check_interval: str) -> None:
+        auto_enabled = normalize_update_mode(mode) != UPDATE_MODE_MANUAL
+        self.chk_startup.blockSignals(True)
+        self.chk_startup.setChecked(bool(check_on_startup))
+        self.chk_startup.setEnabled(auto_enabled)
+        self.chk_startup.blockSignals(False)
+
+        norm_int = normalize_update_interval(check_interval)
+        idx = self.interval_cb.findData(norm_int)
+        self.interval_cb.blockSignals(True)
+        if idx >= 0:
+            self.interval_cb.setCurrentIndex(idx)
+        self.interval_cb.setEnabled(auto_enabled)
+        self.interval_cb.blockSignals(False)
 
     def set_busy(self, busy: bool, message: str = "", progress_pct: int | None = None) -> None:
         self.check_btn.setEnabled(not busy)
@@ -1020,9 +1066,25 @@ class UpdateDialog(QDialog):
             self.progress_bar.setRange(0, 100)
             self.progress_bar.setValue(max(0, min(100, int(progress_pct))))
 
-    def update_view(self, result: UpdateCheckResult | None, current_mode: str | None = None) -> None:
-        if current_mode:
-            self._select_mode_radio(normalize_update_mode(current_mode))
+    def update_view(
+        self,
+        result: UpdateCheckResult | None,
+        current_mode: str | None = None,
+        check_on_startup: bool | None = None,
+        check_interval: str | None = None,
+    ) -> None:
+        eff_mode = normalize_update_mode(current_mode) if current_mode is not None else (
+            UPDATE_MODE_AUTO_INSTALL if self.rb_auto_install.isChecked()
+            else UPDATE_MODE_AUTO_CHECK if self.rb_auto_check.isChecked()
+            else UPDATE_MODE_MANUAL
+        )
+        if current_mode is not None:
+            self._select_mode_radio(eff_mode)
+        self._sync_schedule_controls(
+            eff_mode,
+            self.chk_startup.isChecked() if check_on_startup is None else check_on_startup,
+            str(self.interval_cb.currentData() or UPDATE_INTERVAL_24H) if check_interval is None else check_interval,
+        )
         self._last_result = result
         local = result.local_info if result else load_local_build_info(self._is_portable)
         edition = "Windows 11 Portable" if local.is_portable else "Windows 11 Installed"
@@ -1210,7 +1272,10 @@ class SparkletMainWindow(QMainWindow):
         self.serial_thread: SerialMonitorThread | None = None
         self._help_dialog: HelpDialog | None = None
         self._update_dialog: UpdateDialog | None = None
-        self.update_mode: str = normalize_update_mode(self.config.get("update_mode", UPDATE_MODE_AUTO_CHECK))
+        self.update_mode: str = normalize_update_mode(self.config.get("update_mode", UPDATE_MODE_MANUAL))
+        self.update_check_on_startup: bool = bool(self.config.get("update_check_on_startup", True))
+        self.update_check_interval: str = normalize_update_interval(self.config.get("update_check_interval", UPDATE_INTERVAL_24H))
+        self.last_update_check_ts: float = float(self.config.get("last_update_check_ts", 0.0) or 0.0)
         self.last_update_result: UpdateCheckResult | None = None
         self._pending_auto_install: UpdateCheckResult | None = None
 
@@ -1228,11 +1293,11 @@ class SparkletMainWindow(QMainWindow):
         if initial_deeplink:
             QTimer.singleShot(250, lambda: self._import_deeplink_text(initial_deeplink))
 
-        # Non-blocking automatic update check on startup + every 6 hours when enabled
-        QTimer.singleShot(3500, self._maybe_run_auto_update_check)
+        # Non-blocking opt-in automatic update check on startup + 15-minute schedule heartbeat
+        QTimer.singleShot(3500, lambda: self._maybe_run_auto_update_check(is_startup=True))
         self._auto_update_timer = QTimer(self)
-        self._auto_update_timer.setInterval(6 * 60 * 60 * 1000)
-        self._auto_update_timer.timeout.connect(self._maybe_run_auto_update_check)
+        self._auto_update_timer.setInterval(15 * 60 * 1000)
+        self._auto_update_timer.timeout.connect(lambda: self._maybe_run_auto_update_check(is_startup=False))
         self._auto_update_timer.start()
 
     # --- UI Construction ---
@@ -1700,6 +1765,27 @@ class SparkletMainWindow(QMainWindow):
         self.update_mode_cb.currentIndexChanged.connect(
             lambda _i: self._set_update_mode(str(self.update_mode_cb.currentData()))
         )
+
+        sched_row = QHBoxLayout()
+        self.update_startup_chk = QCheckBox("Check on startup")
+        self.update_startup_chk.setChecked(self.update_check_on_startup)
+        self.update_startup_chk.setEnabled(self.update_mode != UPDATE_MODE_MANUAL)
+        self.update_startup_chk.toggled.connect(
+            lambda checked: self._set_update_schedule(checked, str(self.update_interval_cb.currentData() or UPDATE_INTERVAL_24H))
+        )
+        self.update_interval_cb = QComboBox()
+        for key in VALID_UPDATE_INTERVALS:
+            self.update_interval_cb.addItem(UPDATE_INTERVAL_LABELS[key], key)
+        idx_int = self.update_interval_cb.findData(self.update_check_interval)
+        if idx_int >= 0:
+            self.update_interval_cb.setCurrentIndex(idx_int)
+        self.update_interval_cb.setEnabled(self.update_mode != UPDATE_MODE_MANUAL)
+        self.update_interval_cb.currentIndexChanged.connect(
+            lambda _i: self._set_update_schedule(self.update_startup_chk.isChecked(), str(self.update_interval_cb.currentData() or UPDATE_INTERVAL_24H))
+        )
+        sched_row.addWidget(self.update_startup_chk)
+        sched_row.addWidget(self.update_interval_cb, 1)
+
         self.update_card_status = QLabel(f"Mode: {UPDATE_MODE_LABELS[self.update_mode]}")
         self.update_card_status.setObjectName("MutedLabel")
         self.update_card_status.setWordWrap(True)
@@ -1712,6 +1798,7 @@ class SparkletMainWindow(QMainWindow):
         upd_row.addWidget(check_upd_btn)
         upd_row.addWidget(manage_upd_btn)
         upd_lay.addWidget(self.update_mode_cb)
+        upd_lay.addLayout(sched_row)
         upd_lay.addWidget(self.update_card_status)
         upd_lay.addLayout(upd_row)
         lab_lay.addWidget(upd_card)
@@ -1862,13 +1949,10 @@ class SparkletMainWindow(QMainWindow):
         self.config = self.store.load_config()
         self.is_dark = bool(self.config.get("dark_mode", self.is_dark))
         self.update_mode = normalize_update_mode(self.config.get("update_mode", self.update_mode))
-        if hasattr(self, "update_mode_cb"):
-            idx = self.update_mode_cb.findData(self.update_mode)
-            if idx >= 0:
-                self.update_mode_cb.blockSignals(True)
-                self.update_mode_cb.setCurrentIndex(idx)
-                self.update_mode_cb.blockSignals(False)
-            self.update_card_status.setText(f"Mode: {UPDATE_MODE_LABELS[self.update_mode]}")
+        self.update_check_on_startup = bool(self.config.get("update_check_on_startup", self.update_check_on_startup))
+        self.update_check_interval = normalize_update_interval(self.config.get("update_check_interval", self.update_check_interval))
+        self.last_update_check_ts = float(self.config.get("last_update_check_ts", 0.0) or 0.0)
+        self._sync_update_schedule_ui()
         self.webhook_edit.setText(str(self.config.get("webhook_url", "")))
         self.manual_entries = self.store.load_manual_resources()
         self.history_entries = self.store.load_history()
@@ -1876,26 +1960,66 @@ class SparkletMainWindow(QMainWindow):
         self._load_initial_data()
         self._append_log(f"Switched active Data Dir -> {self.store.data_dir} ★")
 
-    # --- Application Updates (Manual, Auto-Check, Auto-Download & Install) ---
+    # --- Application Updates (Manual, Opt-in Auto-Check, Opt-in Auto-Download & Install) ---
+
+    def _sync_update_schedule_ui(self) -> None:
+        auto_enabled = self.update_mode != UPDATE_MODE_MANUAL
+        if hasattr(self, "update_mode_cb"):
+            idx = self.update_mode_cb.findData(self.update_mode)
+            if idx >= 0 and self.update_mode_cb.currentIndex() != idx:
+                self.update_mode_cb.blockSignals(True)
+                self.update_mode_cb.setCurrentIndex(idx)
+                self.update_mode_cb.blockSignals(False)
+        if hasattr(self, "update_startup_chk"):
+            self.update_startup_chk.blockSignals(True)
+            self.update_startup_chk.setChecked(self.update_check_on_startup)
+            self.update_startup_chk.setEnabled(auto_enabled)
+            self.update_startup_chk.blockSignals(False)
+        if hasattr(self, "update_interval_cb"):
+            idx_i = self.update_interval_cb.findData(self.update_check_interval)
+            self.update_interval_cb.blockSignals(True)
+            if idx_i >= 0:
+                self.update_interval_cb.setCurrentIndex(idx_i)
+            self.update_interval_cb.setEnabled(auto_enabled)
+            self.update_interval_cb.blockSignals(False)
+        if hasattr(self, "update_card_status") and self.last_update_result is None:
+            sched_txt = ""
+            if auto_enabled:
+                parts = []
+                if self.update_check_on_startup:
+                    parts.append("on startup")
+                parts.append(UPDATE_INTERVAL_LABELS[self.update_check_interval].lower())
+                sched_txt = f" ({', '.join(parts)})"
+            self.update_card_status.setText(f"Mode: {UPDATE_MODE_LABELS[self.update_mode]}{sched_txt}")
+        if self._update_dialog is not None:
+            self._update_dialog.update_view(
+                self.last_update_result,
+                current_mode=self.update_mode,
+                check_on_startup=self.update_check_on_startup,
+                check_interval=self.update_check_interval,
+            )
 
     def _set_update_mode(self, mode: str) -> None:
         normalized = normalize_update_mode(mode)
         self.update_mode = normalized
         self.config["update_mode"] = normalized
         self.store.save_config(self.config)
-        if hasattr(self, "update_mode_cb"):
-            idx = self.update_mode_cb.findData(normalized)
-            if idx >= 0 and self.update_mode_cb.currentIndex() != idx:
-                self.update_mode_cb.blockSignals(True)
-                self.update_mode_cb.setCurrentIndex(idx)
-                self.update_mode_cb.blockSignals(False)
-        if hasattr(self, "update_card_status"):
-            self.update_card_status.setText(f"Mode: {UPDATE_MODE_LABELS[normalized]}")
-        if self._update_dialog is not None:
-            self._update_dialog.update_view(self.last_update_result, current_mode=normalized)
+        self._sync_update_schedule_ui()
         self._append_log(f"Update preference saved: {UPDATE_MODE_LABELS[normalized]}")
         if normalized in (UPDATE_MODE_AUTO_CHECK, UPDATE_MODE_AUTO_INSTALL) and self.last_update_result is None:
-            QTimer.singleShot(300, self._maybe_run_auto_update_check)
+            QTimer.singleShot(300, lambda: self._maybe_run_auto_update_check(is_startup=True))
+
+    def _set_update_schedule(self, check_on_startup: bool, interval_key: str) -> None:
+        self.update_check_on_startup = bool(check_on_startup)
+        self.update_check_interval = normalize_update_interval(interval_key)
+        self.config["update_check_on_startup"] = self.update_check_on_startup
+        self.config["update_check_interval"] = self.update_check_interval
+        self.store.save_config(self.config)
+        self._sync_update_schedule_ui()
+        self._append_log(
+            f"Update schedule saved: startup={'ON' if self.update_check_on_startup else 'OFF'}, "
+            f"interval={UPDATE_INTERVAL_LABELS[self.update_check_interval]}."
+        )
 
     def _refresh_update_button_badge(self) -> None:
         res = self.last_update_result
@@ -1914,9 +2038,12 @@ class SparkletMainWindow(QMainWindow):
         if self._update_dialog is None:
             self._update_dialog = UpdateDialog(
                 current_mode=self.update_mode,
+                check_on_startup=self.update_check_on_startup,
+                check_interval=self.update_check_interval,
                 last_result=self.last_update_result,
                 is_portable=self.store.is_portable,
                 on_set_mode=self._set_update_mode,
+                on_set_schedule=self._set_update_schedule,
                 on_check_now=lambda: self._start_update_check(interactive=True),
                 on_download_install=lambda: self._download_and_install_update(silent=False),
                 on_skip_build=self._skip_current_update,
@@ -1924,13 +2051,25 @@ class SparkletMainWindow(QMainWindow):
                 parent=self,
             )
         else:
-            self._update_dialog.update_view(self.last_update_result, current_mode=self.update_mode)
+            self._update_dialog.update_view(
+                self.last_update_result,
+                current_mode=self.update_mode,
+                check_on_startup=self.update_check_on_startup,
+                check_interval=self.update_check_interval,
+            )
         self._update_dialog.show()
         self._update_dialog.raise_()
         self._update_dialog.activateWindow()
 
-    def _maybe_run_auto_update_check(self) -> None:
-        if self.update_mode == UPDATE_MODE_MANUAL:
+    def _maybe_run_auto_update_check(self, is_startup: bool = False) -> None:
+        if not should_run_scheduled_check(
+            mode=self.update_mode,
+            check_on_startup=self.update_check_on_startup,
+            interval_key=self.update_check_interval,
+            last_check_ts=self.last_update_check_ts,
+            now_ts=time.time(),
+            is_startup=is_startup,
+        ):
             return
         self._start_update_check(interactive=False)
 
@@ -1955,11 +2094,19 @@ class SparkletMainWindow(QMainWindow):
         def _on_ok(result: UpdateCheckResult) -> None:
             self.update_worker = None
             self.last_update_result = result
+            self.last_update_check_ts = time.time()
+            self.config["last_update_check_ts"] = self.last_update_check_ts
+            self.store.save_config(self.config)
             self._refresh_update_button_badge()
             if hasattr(self, "update_card_status"):
                 self.update_card_status.setText(result.summary)
             if self._update_dialog is not None:
-                self._update_dialog.update_view(result, current_mode=self.update_mode)
+                self._update_dialog.update_view(
+                    result,
+                    current_mode=self.update_mode,
+                    check_on_startup=self.update_check_on_startup,
+                    check_interval=self.update_check_interval,
+                )
 
             if result.update_available:
                 self._append_log(f"Update check: {result.summary}")

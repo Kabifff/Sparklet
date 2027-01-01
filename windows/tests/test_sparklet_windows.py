@@ -464,6 +464,11 @@ class SparkletWindowsTests(unittest.TestCase):
         from sparklet_win.updater import (
             LocalBuildInfo,
             ReleaseUpdateInfo,
+            UPDATE_INTERVAL_6H,
+            UPDATE_INTERVAL_12H,
+            UPDATE_INTERVAL_24H,
+            UPDATE_INTERVAL_STARTUP_ONLY,
+            UPDATE_INTERVAL_WEEKLY,
             UPDATE_MODE_AUTO_CHECK,
             UPDATE_MODE_AUTO_INSTALL,
             UPDATE_MODE_MANUAL,
@@ -474,17 +479,41 @@ class SparkletWindowsTests(unittest.TestCase):
             evaluate_update_availability,
             extract_commit_sha,
             launch_windows_update_install,
+            normalize_update_interval,
             normalize_update_mode,
             parse_release_document,
             parse_semver,
             parse_sha256sums,
+            should_run_scheduled_check,
         )
 
-        # Update mode normalization
+        # Update mode normalization (automatic checking is opt-in -> defaults to manual)
         self.assertEqual(normalize_update_mode("manual"), UPDATE_MODE_MANUAL)
         self.assertEqual(normalize_update_mode("auto_check"), UPDATE_MODE_AUTO_CHECK)
         self.assertEqual(normalize_update_mode("auto_install"), UPDATE_MODE_AUTO_INSTALL)
-        self.assertEqual(normalize_update_mode("unknown"), UPDATE_MODE_AUTO_CHECK)
+        self.assertEqual(normalize_update_mode("unknown"), UPDATE_MODE_MANUAL)
+        self.assertEqual(normalize_update_mode(None), UPDATE_MODE_MANUAL)
+
+        # Schedule interval normalization & due-check evaluation
+        self.assertEqual(normalize_update_interval("6h"), UPDATE_INTERVAL_6H)
+        self.assertEqual(normalize_update_interval("12h"), UPDATE_INTERVAL_12H)
+        self.assertEqual(normalize_update_interval("24h"), UPDATE_INTERVAL_24H)
+        self.assertEqual(normalize_update_interval("weekly"), UPDATE_INTERVAL_WEEKLY)
+        self.assertEqual(normalize_update_interval("startup_only"), UPDATE_INTERVAL_STARTUP_ONLY)
+        self.assertEqual(normalize_update_interval("bogus"), UPDATE_INTERVAL_24H)
+
+        now = 1_800_000_000.0
+        self.assertFalse(should_run_scheduled_check(UPDATE_MODE_MANUAL, True, UPDATE_INTERVAL_6H, 0.0, now, True))
+        self.assertTrue(should_run_scheduled_check(UPDATE_MODE_AUTO_CHECK, True, UPDATE_INTERVAL_STARTUP_ONLY, now - 10, now, True))
+        self.assertFalse(should_run_scheduled_check(UPDATE_MODE_AUTO_CHECK, True, UPDATE_INTERVAL_STARTUP_ONLY, now - 999999, now, False))
+        self.assertFalse(should_run_scheduled_check(UPDATE_MODE_AUTO_INSTALL, False, UPDATE_INTERVAL_6H, now - 3600, now, False))
+        self.assertTrue(should_run_scheduled_check(UPDATE_MODE_AUTO_INSTALL, False, UPDATE_INTERVAL_6H, now - (6 * 3600), now, False))
+        self.assertFalse(should_run_scheduled_check(UPDATE_MODE_AUTO_CHECK, False, UPDATE_INTERVAL_12H, now - (11 * 3600), now, False))
+        self.assertTrue(should_run_scheduled_check(UPDATE_MODE_AUTO_CHECK, False, UPDATE_INTERVAL_12H, now - (12 * 3600), now, False))
+        self.assertFalse(should_run_scheduled_check(UPDATE_MODE_AUTO_CHECK, False, UPDATE_INTERVAL_24H, now - (23 * 3600), now, False))
+        self.assertTrue(should_run_scheduled_check(UPDATE_MODE_AUTO_CHECK, False, UPDATE_INTERVAL_24H, now - (24 * 3600), now, False))
+        self.assertFalse(should_run_scheduled_check(UPDATE_MODE_AUTO_CHECK, False, UPDATE_INTERVAL_WEEKLY, now - (6 * 86400), now, False))
+        self.assertTrue(should_run_scheduled_check(UPDATE_MODE_AUTO_CHECK, False, UPDATE_INTERVAL_WEEKLY, now - (7 * 86400), now, False))
 
         # Semver, commit SHA, and SHA256SUMS parsing
         self.assertEqual(parse_semver("v1.2.3"), (1, 2, 3))

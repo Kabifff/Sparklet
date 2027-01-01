@@ -359,18 +359,23 @@ Sparklet includes a built-in update manager that checks official **GitHub Releas
 - **Windows 11**: Click **`⬆ Updates`** (or **`★ Update Ready`** when a new build is detected) in the top header bar, press **`Ctrl+U`**, or scroll to **Sparklet App Updates** on **Tab 03 · Serial & Lab**.
 - **Android**: Tap the circular **`↑`** button (or **`★ UPD`** badge) in the top header bar, or open **Sparklet App Updates** on **Tab 03 · Serial & Lab**.
 
-## Three Update Modes
+## Three Update Modes (Automatic Checking Is Opt-In)
 Choose the behavior that fits your lab workflow:
 
-1. **Manual only (check on demand)**
-   - Sparklet never checks for app updates in the background.
+1. **Manual only (check on demand)** *(default)*
+   - Sparklet never checks for app updates in the background unless you opt in.
    - Click **Check Now** anytime to check GitHub Releases and decide whether to download and install.
-2. **Check for updates automatically** *(default)*
-   - Checks GitHub Releases shortly after startup (and periodically every 6 hours while Windows Sparklet stays open).
-   - When a newer build is found, the top header button highlights as **`★ Update Ready`** (Windows) or **`★ UPD`** (Android) without interrupting your work.
-3. **Check for, download & install updates automatically**
-   - Checks automatically, downloads the matching release binary, and verifies its **SHA-256** digest.
+2. **Opt-in: Check for updates automatically**
+   - Checks GitHub Releases on your chosen schedule without downloading or installing automatically.
+   - When a newer build is found, the top header button highlights as **`★ Update Ready`** (Windows) or **`★ UPD`** (Android).
+3. **Opt-in: Check for, download & install updates automatically**
+   - Checks on your chosen schedule, downloads the matching release binary, verifies its **SHA-256** digest, and installs/relaunches automatically once idle.
    - **Never interrupts active ESP32 flashing**: if a flash, probe, or backup job is running, installation waits until the job finishes cleanly.
+
+## Automatic Check Schedule Options
+When either automatic mode is opted in, configure when Sparklet checks:
+- **Check on startup** (toggle ON/OFF)
+- **Check interval**: **Every 6 hours**, **Every 12 hours**, **Every 24 hours**, **Once a week**, or **Startup only (no periodic check)**
 
 ## Platform & Edition Behavior
 - **Windows 11 — Installed Edition (`Sparklet-Windows-Setup.exe`)**: Downloads the verified Inno Setup installer, closes Sparklet cleanly, runs the silent upgrade, and relaunches the updated app.

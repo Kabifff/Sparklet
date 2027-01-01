@@ -22,10 +22,10 @@ enum class AppUpdateMode(
     val shortLabel: String,
 ) {
     MANUAL("manual", "Manual only (check on demand)", "Manual"),
-    AUTO_CHECK("auto_check", "Check for updates automatically", "Auto Check"),
+    AUTO_CHECK("auto_check", "Opt-in: Check for updates automatically", "Auto Check"),
     AUTO_DOWNLOAD_INSTALL(
         "auto_install",
-        "Check, download & install automatically",
+        "Opt-in: Check, download & install automatically",
         "Auto Install",
     ),
     ;
@@ -33,7 +33,27 @@ enum class AppUpdateMode(
     companion object {
         fun fromPref(raw: String?): AppUpdateMode =
             entries.firstOrNull { it.prefValue.equals(raw?.trim(), ignoreCase = true) }
-                ?: AUTO_CHECK
+                ?: MANUAL
+    }
+}
+
+enum class AppUpdateInterval(
+    val prefValue: String,
+    val label: String,
+    val shortLabel: String,
+    val intervalMs: Long,
+) {
+    STARTUP_ONLY("startup_only", "Startup only (no timer)", "Startup", 0L),
+    EVERY_6_HOURS("6h", "Every 6 hours", "6h", 6L * 3_600_000L),
+    EVERY_12_HOURS("12h", "Every 12 hours", "12h", 12L * 3_600_000L),
+    EVERY_24_HOURS("24h", "Every 24 hours", "24h", 24L * 3_600_000L),
+    WEEKLY("weekly", "Once a week", "Weekly", 7L * 24L * 3_600_000L),
+    ;
+
+    companion object {
+        fun fromPref(raw: String?): AppUpdateInterval =
+            entries.firstOrNull { it.prefValue.equals(raw?.trim(), ignoreCase = true) }
+                ?: EVERY_24_HOURS
     }
 }
 
@@ -62,6 +82,24 @@ object AppUpdateEvaluator {
     private val semverRegex = Regex("""(\d+)\.(\d+)(?:\.(\d+))?""")
     private val commitParenRegex = Regex("""\(([0-9a-fA-F]{7,40})\)""")
     private val shaHexRegex = Regex("""^[0-9a-f]{64}$""")
+
+    fun shouldRunScheduledCheck(
+        mode: AppUpdateMode,
+        checkOnStartup: Boolean,
+        interval: AppUpdateInterval,
+        lastCheckEpochMs: Long,
+        nowEpochMs: Long,
+        isStartup: Boolean,
+    ): Boolean {
+        if (mode == AppUpdateMode.MANUAL) return false
+        val period = interval.intervalMs
+        if (isStartup) {
+            if (checkOnStartup) return true
+            return period > 0L && (lastCheckEpochMs <= 0L || (nowEpochMs - lastCheckEpochMs) >= period)
+        }
+        if (period <= 0L) return false
+        return lastCheckEpochMs <= 0L || (nowEpochMs - lastCheckEpochMs) >= period
+    }
 
     fun parseSemver(raw: String): Triple<Int, Int, Int>? {
         val m = semverRegex.find(raw) ?: return null

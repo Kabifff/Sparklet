@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sparklet.app.SparkletUiState
+import com.sparklet.app.data.AppUpdateInterval
 import com.sparklet.app.data.AppUpdateMode
 import com.sparklet.app.data.DefaultBoardModels
 import com.sparklet.app.data.Esp32ChipFamily
@@ -151,6 +152,8 @@ fun SparkletMainScreen(
     onSetSoundEnabled: (Boolean) -> Unit,
     onSetHapticsEnabled: (Boolean) -> Unit,
     onSetAppUpdateMode: (AppUpdateMode) -> Unit,
+    onSetAppUpdateCheckOnStartup: (Boolean) -> Unit,
+    onSetAppUpdateInterval: (AppUpdateInterval) -> Unit,
     onCheckForAppUpdates: () -> Unit,
     onDownloadAndInstallAppUpdate: () -> Unit,
     onSkipAppUpdate: () -> Unit,
@@ -487,6 +490,8 @@ fun SparkletMainScreen(
     if (showUpdateDialog) {
         AppUpdateDialog(
             updateMode = state.appUpdateMode,
+            checkOnStartup = state.appUpdateCheckOnStartup,
+            updateInterval = state.appUpdateInterval,
             selfUpdateInstallSupported = state.selfUpdateInstallSupported,
             isChecking = state.isCheckingAppUpdate,
             isDownloading = state.isDownloadingAppUpdate,
@@ -495,6 +500,8 @@ fun SparkletMainScreen(
             updateAvailable = state.appUpdateAvailable,
             latestRelease = state.latestAppRelease,
             onSelectMode = onSetAppUpdateMode,
+            onSetCheckOnStartup = onSetAppUpdateCheckOnStartup,
+            onSelectInterval = onSetAppUpdateInterval,
             onCheckNow = onCheckForAppUpdates,
             onDownloadAndInstall = onDownloadAndInstallAppUpdate,
             onOpenReleaseUrl = onOpenExternalUrl,
@@ -820,12 +827,16 @@ fun SparkletMainScreen(
                     item {
                         AppUpdatesPanel(
                             updateMode = state.appUpdateMode,
+                            checkOnStartup = state.appUpdateCheckOnStartup,
+                            updateInterval = state.appUpdateInterval,
                             selfUpdateInstallSupported = state.selfUpdateInstallSupported,
                             isChecking = state.isCheckingAppUpdate,
                             isDownloading = state.isDownloadingAppUpdate,
                             updateAvailable = state.appUpdateAvailable,
                             statusText = state.appUpdateStatus,
                             onSelectMode = onSetAppUpdateMode,
+                            onSetCheckOnStartup = onSetAppUpdateCheckOnStartup,
+                            onSelectInterval = onSetAppUpdateInterval,
                             onCheckNow = onCheckForAppUpdates,
                             onOpenUpdateDialog = { showUpdateDialog = true },
                         )
@@ -966,12 +977,16 @@ private fun SupportToolsAndLabPanel(
 @Composable
 private fun AppUpdatesPanel(
     updateMode: AppUpdateMode,
+    checkOnStartup: Boolean,
+    updateInterval: AppUpdateInterval,
     selfUpdateInstallSupported: Boolean,
     isChecking: Boolean,
     isDownloading: Boolean,
     updateAvailable: Boolean,
     statusText: String,
     onSelectMode: (AppUpdateMode) -> Unit,
+    onSetCheckOnStartup: (Boolean) -> Unit,
+    onSelectInterval: (AppUpdateInterval) -> Unit,
     onCheckNow: () -> Unit,
     onOpenUpdateDialog: () -> Unit,
 ) {
@@ -981,6 +996,7 @@ private fun AppUpdatesPanel(
     } else {
         listOf(AppUpdateMode.MANUAL, AppUpdateMode.AUTO_CHECK)
     }
+    val autoEnabled = updateMode != AppUpdateMode.MANUAL
 
     RetroPanelCard(accentColor = if (updateAvailable) colors.coral else colors.periwinkle) {
         Row(
@@ -1002,9 +1018,9 @@ private fun AppUpdatesPanel(
         Text(
             text = statusText.ifBlank {
                 if (selfUpdateInstallSupported) {
-                    "Choose manual checks, automatic checks, or automatic download & install from GitHub Releases."
+                    "Manual by default. Opt in to automatic checks or automatic download & install on startup and every 6h, 12h, 24h, or weekly."
                 } else {
-                    "F-Droid edition checks GitHub Releases automatically or on demand and opens the release page for installation."
+                    "Manual by default. F-Droid edition supports opt-in automatic checks and opens GitHub Releases for installation."
                 }
             },
             style = MaterialTheme.typography.bodyMedium,
@@ -1043,6 +1059,79 @@ private fun AppUpdatesPanel(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+            }
+        }
+        if (autoEnabled) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Schedule (${updateInterval.label})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val pillShape = RoundedCornerShape(8.dp)
+                Box(
+                    modifier = Modifier
+                        .clip(pillShape)
+                        .background(
+                            if (checkOnStartup) colors.seafoam.copy(alpha = 0.22f)
+                            else MaterialTheme.colorScheme.surfaceContainer,
+                        )
+                        .border(
+                            width = 1.2.dp,
+                            color = if (checkOnStartup) colors.seafoam else colors.panelBorder,
+                            shape = pillShape,
+                        )
+                        .clickable { onSetCheckOnStartup(!checkOnStartup) }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = if (checkOnStartup) "On Startup: ON" else "On Startup: OFF",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (checkOnStartup) colors.seafoam else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                AppUpdateInterval.entries.forEach { interval ->
+                    val sel = interval == updateInterval
+                    val chipShape = RoundedCornerShape(8.dp)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(chipShape)
+                            .background(
+                                if (sel) colors.seafoam.copy(alpha = 0.22f)
+                                else MaterialTheme.colorScheme.surfaceContainer,
+                            )
+                            .border(
+                                width = if (sel) 1.5.dp else 1.dp,
+                                color = if (sel) colors.seafoam else colors.panelBorder,
+                                shape = chipShape,
+                            )
+                            .clickable { onSelectInterval(interval) }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = interval.shortLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                            color = if (sel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

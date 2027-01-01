@@ -32,8 +32,37 @@ VALID_UPDATE_MODES = (
 
 UPDATE_MODE_LABELS: dict[str, str] = {
     UPDATE_MODE_MANUAL: "Manual only (check when I click Check for Updates)",
-    UPDATE_MODE_AUTO_CHECK: "Check for updates automatically (notify me when available)",
-    UPDATE_MODE_AUTO_INSTALL: "Check for, download, and install updates automatically",
+    UPDATE_MODE_AUTO_CHECK: "Opt-in: Check for updates automatically (notify me)",
+    UPDATE_MODE_AUTO_INSTALL: "Opt-in: Check for, download, and install updates automatically",
+}
+
+UPDATE_INTERVAL_STARTUP_ONLY = "startup_only"
+UPDATE_INTERVAL_6H = "6h"
+UPDATE_INTERVAL_12H = "12h"
+UPDATE_INTERVAL_24H = "24h"
+UPDATE_INTERVAL_WEEKLY = "weekly"
+VALID_UPDATE_INTERVALS = (
+    UPDATE_INTERVAL_STARTUP_ONLY,
+    UPDATE_INTERVAL_6H,
+    UPDATE_INTERVAL_12H,
+    UPDATE_INTERVAL_24H,
+    UPDATE_INTERVAL_WEEKLY,
+)
+
+UPDATE_INTERVAL_SECONDS: dict[str, int] = {
+    UPDATE_INTERVAL_STARTUP_ONLY: 0,
+    UPDATE_INTERVAL_6H: 6 * 3600,
+    UPDATE_INTERVAL_12H: 12 * 3600,
+    UPDATE_INTERVAL_24H: 24 * 3600,
+    UPDATE_INTERVAL_WEEKLY: 7 * 24 * 3600,
+}
+
+UPDATE_INTERVAL_LABELS: dict[str, str] = {
+    UPDATE_INTERVAL_STARTUP_ONLY: "Startup only (no periodic check)",
+    UPDATE_INTERVAL_6H: "Every 6 hours",
+    UPDATE_INTERVAL_12H: "Every 12 hours",
+    UPDATE_INTERVAL_24H: "Every 24 hours",
+    UPDATE_INTERVAL_WEEKLY: "Once a week",
 }
 
 
@@ -80,7 +109,37 @@ def normalize_update_mode(raw: Any) -> str:
     val = str(raw or "").strip().lower()
     if val in VALID_UPDATE_MODES:
         return val
-    return UPDATE_MODE_AUTO_CHECK
+    return UPDATE_MODE_MANUAL
+
+
+def normalize_update_interval(raw: Any) -> str:
+    val = str(raw or "").strip().lower()
+    if val in VALID_UPDATE_INTERVALS:
+        return val
+    return UPDATE_INTERVAL_24H
+
+
+def should_run_scheduled_check(
+    mode: str,
+    check_on_startup: bool,
+    interval_key: str,
+    last_check_ts: float,
+    now_ts: float,
+    is_startup: bool,
+) -> bool:
+    """Determines whether an automatic background update check is due."""
+    if normalize_update_mode(mode) == UPDATE_MODE_MANUAL:
+        return False
+    interval_sec = UPDATE_INTERVAL_SECONDS[normalize_update_interval(interval_key)]
+    if is_startup:
+        if check_on_startup:
+            return True
+        if interval_sec > 0 and (last_check_ts <= 0 or (now_ts - last_check_ts) >= interval_sec):
+            return True
+        return False
+    if interval_sec <= 0:
+        return False
+    return last_check_ts <= 0 or (now_ts - last_check_ts) >= interval_sec
 
 
 def parse_semver(raw: str) -> tuple[int, int, int] | None:

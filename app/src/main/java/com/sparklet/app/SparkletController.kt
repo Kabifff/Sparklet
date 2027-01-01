@@ -5,6 +5,8 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import com.sparklet.app.data.AppReleaseInfo
+import com.sparklet.app.data.AppUpdateEvaluator
+import com.sparklet.app.data.AppUpdateInterval
 import com.sparklet.app.data.AppUpdateManager
 import com.sparklet.app.data.AppUpdateMode
 import com.sparklet.app.data.CatalogRepository
@@ -55,6 +57,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -71,7 +74,9 @@ data class SparkletUiState(
     val isFullEdition: Boolean = BuildConfig.IS_FULL_EDITION,
     val webhooksSupported: Boolean = BuildConfig.ENABLE_WEBHOOKS,
     val selfUpdateInstallSupported: Boolean = BuildConfig.ENABLE_SELF_UPDATE_INSTALL,
-    val appUpdateMode: AppUpdateMode = AppUpdateMode.AUTO_CHECK,
+    val appUpdateMode: AppUpdateMode = AppUpdateMode.MANUAL,
+    val appUpdateCheckOnStartup: Boolean = true,
+    val appUpdateInterval: AppUpdateInterval = AppUpdateInterval.EVERY_24_HOURS,
     val isCheckingAppUpdate: Boolean = false,
     val isDownloadingAppUpdate: Boolean = false,
     val appUpdateDownloadFraction: Float = 0f,
@@ -170,6 +175,7 @@ class SparkletController(context: Context) {
     private var flashJob: Job? = null
     private var monitorJob: Job? = null
     private var updateJob: Job? = null
+    private var updateHeartbeatJob: Job? = null
     private var loadedRamStub: EspRamStub? = null
     private var lastAutoBatchBoardId: Int? = null
     private var hasRunStartupUpdateCheck: Boolean = false
@@ -195,9 +201,13 @@ class SparkletController(context: Context) {
                 m
             }
         }
+        val savedCheckOnStartup = store.loadAppUpdateCheckOnStartup()
+        val savedUpdateInterval = store.loadAppUpdateInterval()
 
         _uiState.value = SparkletUiState(
             appUpdateMode = savedUpdateMode,
+            appUpdateCheckOnStartup = savedCheckOnStartup,
+            appUpdateInterval = savedUpdateInterval,
             fontPreset = savedPreset,
             soundEnabled = store.isSoundEnabled(),
             hapticsEnabled = store.isHapticsEnabled(),
@@ -268,25 +278,51 @@ class SparkletController(context: Context) {
     fun start() {
         usbManager.startListening()
         syncCatalog(forceRefresh = false)
-        if (!hasRunStartupUpdateCheck) {
-            hasRunStartupUpdateCheck = true
-            if (_uiState.value.appUpdateMode != AppUpdateMode.MANUAL) {
-                checkForAppUpdates(interactive = false)
-            }
-        }
+        val isStartup = !hasRunStartupUpdateCheck
+        hasRunStartupUpdateCheck = true
+        maybeRunScheduledUpdateCheck(isStartup = isStartup)
+        startUpdateHeartbeat()
     }
 
     fun stop() {
+        updateHeartbeatJob?.cancel()
+        updateHeartbeatJob = null
         stopSerialMonitor()
         mdnsDiscovery.stopScan()
         usbManager.stopListening()
     }
 
     fun destroy() {
+        updateHeartbeatJob?.cancel()
         updateJob?.cancel()
         cancelFlash()
         stop()
         scope.cancel()
+    }
+
+    private fun startUpdateHeartbeat() {
+        updateHeartbeatJob?.cancel()
+        updateHeartbeatJob = scope.launch {
+            while (isActive) {
+                delay(15L * 60_000L)
+                maybeRunScheduledUpdateCheck(isStartup = false)
+            }
+        }
+    }
+
+    private fun maybeRunScheduledUpdateCheck(isStartup: Boolean) {
+        val st = _uiState.value
+        val due = AppUpdateEvaluator.shouldRunScheduledCheck(
+            mode = st.appUpdateMode,
+            checkOnStartup = st.appUpdateCheckOnStartup,
+            interval = st.appUpdateInterval,
+            lastCheckEpochMs = store.loadLastUpdateCheckEpochMs(),
+            nowEpochMs = System.currentTimeMillis(),
+            isStartup = isStartup,
+        )
+        if (due) {
+            checkForAppUpdates(interactive = false)
+        }
     }
 
     fun setAppUpdateMode(mode: AppUpdateMode) {
@@ -299,7 +335,7 @@ class SparkletController(context: Context) {
         _uiState.update { it.copy(appUpdateMode = effective) }
         appendLog("App update preference: ${effective.label}")
         if (effective != AppUpdateMode.MANUAL && _uiState.value.latestAppRelease == null) {
-            checkForAppUpdates(interactive = false)
+            maybeRunScheduledUpdateCheck(isStartup = true)
         } else if (effective == AppUpdateMode.AUTO_DOWNLOAD_INSTALL &&
             BuildConfig.ENABLE_SELF_UPDATE_INSTALL &&
             _uiState.value.appUpdateAvailable &&
@@ -307,6 +343,18 @@ class SparkletController(context: Context) {
         ) {
             downloadAndInstallAppUpdate()
         }
+    }
+
+    fun setAppUpdateCheckOnStartup(enabled: Boolean) {
+        store.saveAppUpdateCheckOnStartup(enabled)
+        _uiState.update { it.copy(appUpdateCheckOnStartup = enabled) }
+        appendLog("App update check on startup: ${if (enabled) "ON" else "OFF"}")
+    }
+
+    fun setAppUpdateInterval(interval: AppUpdateInterval) {
+        store.saveAppUpdateInterval(interval)
+        _uiState.update { it.copy(appUpdateInterval = interval) }
+        appendLog("App update check interval: ${interval.label}")
     }
 
     fun checkForAppUpdates(interactive: Boolean = true) {
@@ -328,6 +376,7 @@ class SparkletController(context: Context) {
                     lastInstalledSha = store.loadLastInstalledUpdateSha(),
                 )
             }.onSuccess { result ->
+                store.saveLastUpdateCheckEpochMs(System.currentTimeMillis())
                 _uiState.update {
                     it.copy(
                         isCheckingAppUpdate = false,
