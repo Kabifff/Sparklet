@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "catalogName": "Sparklet Live ESP32 Firmware Database",
-  "generatedAt": "2027-01-01T03:32:33Z",
+  "generatedAt": "2027-01-01T05:01:45Z",
   "entryCount": 90,
   "entries": [
     {
@@ -640,7 +640,7 @@
       "projectUrl": "https://circuitpython.org/board/espressif_esp32_devkitc_v4_wroom_32e/",
       "license": "MIT",
       "sourceRepo": "adafruit/circuitpython",
-      "publishedAt": "2027-01-01T03:32:28Z"
+      "publishedAt": "2027-01-01T05:01:38Z"
     },
     {
       "id": "circuitpython-esp32-s3",
@@ -659,7 +659,7 @@
       "projectUrl": "https://circuitpython.org/board/espressif_esp32s3_devkitc_1_n8/",
       "license": "MIT",
       "sourceRepo": "adafruit/circuitpython",
-      "publishedAt": "2027-01-01T03:32:28Z"
+      "publishedAt": "2027-01-01T05:01:39Z"
     },
     {
       "id": "circuitpython-esp32-s2",
@@ -678,7 +678,7 @@
       "projectUrl": "https://circuitpython.org/board/espressif_esp32s2_devkitc_1_n4/",
       "license": "MIT",
       "sourceRepo": "adafruit/circuitpython",
-      "publishedAt": "2027-01-01T03:32:28Z"
+      "publishedAt": "2027-01-01T05:01:39Z"
     },
     {
       "id": "circuitpython-esp32-c3",
@@ -697,7 +697,7 @@
       "projectUrl": "https://circuitpython.org/board/espressif_esp32c3_devkitm_1_n4/",
       "license": "MIT",
       "sourceRepo": "adafruit/circuitpython",
-      "publishedAt": "2027-01-01T03:32:28Z"
+      "publishedAt": "2027-01-01T05:01:39Z"
     },
     {
       "id": "circuitpython-esp32-c6",
@@ -716,7 +716,7 @@
       "projectUrl": "https://circuitpython.org/board/espressif_esp32c6_devkitc_1_n8/",
       "license": "MIT",
       "sourceRepo": "adafruit/circuitpython",
-      "publishedAt": "2027-01-01T03:32:29Z"
+      "publishedAt": "2027-01-01T05:01:39Z"
     },
     {
       "id": "circuitpython-m5cardputer",
@@ -735,7 +735,7 @@
       "projectUrl": "https://circuitpython.org/board/m5stack_cardputer/",
       "license": "MIT",
       "sourceRepo": "adafruit/circuitpython",
-      "publishedAt": "2027-01-01T03:32:29Z"
+      "publishedAt": "2027-01-01T05:01:39Z"
     },
     {
       "id": "meshcore-heltec-v3",
