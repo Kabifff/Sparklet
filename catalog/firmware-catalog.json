@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "catalogName": "Sparklet Live ESP32 Firmware Database",
-  "generatedAt": "2027-01-02T04:36:00Z",
-  "entryCount": 90,
+  "generatedAt": "2027-01-02T12:56:11Z",
+  "entryCount": 86,
   "entries": [
     {
       "id": "wled-esp32-full-multipart",
@@ -413,82 +413,6 @@
       "publishedAt": "2026-11-24T01:03:14Z"
     },
     {
-      "id": "tasmota-esp32-factory",
-      "name": "Tasmota32 Factory (ESP32)",
-      "version": "release-0763e73",
-      "chip": "ESP32",
-      "boardModel": "Generic DevKit",
-      "editionTier": "core",
-      "category": "Home IoT",
-      "summary": "Merged factory image of Tasmota smart-home firmware with local web UI, MQTT, and Matter.",
-      "downloadUrl": "https://raw.githubusercontent.com/tasmota/install/firmware/firmware/release/tasmota32.factory.bin",
-      "fileName": "tasmota32.factory.bin",
-      "sizeBytes": 3160224,
-      "flashOffset": "0x0",
-      "sha256": "",
-      "projectUrl": "https://tasmota.github.io/docs/",
-      "license": "GPL-3.0",
-      "sourceRepo": "tasmota/install",
-      "publishedAt": "2027-01-01T23:17:48Z"
-    },
-    {
-      "id": "tasmota-esp32-s3-factory",
-      "name": "Tasmota32 Factory (ESP32-S3)",
-      "version": "release-0763e73",
-      "chip": "ESP32-S3",
-      "boardModel": "Generic DevKit",
-      "editionTier": "core",
-      "category": "Home IoT",
-      "summary": "Merged Tasmota factory build for ESP32-S3 smart-home nodes and displays.",
-      "downloadUrl": "https://raw.githubusercontent.com/tasmota/install/firmware/firmware/release/tasmota32s3.factory.bin",
-      "fileName": "tasmota32s3.factory.bin",
-      "sizeBytes": 3058320,
-      "flashOffset": "0x0",
-      "sha256": "",
-      "projectUrl": "https://tasmota.github.io/docs/",
-      "license": "GPL-3.0",
-      "sourceRepo": "tasmota/install",
-      "publishedAt": "2027-01-01T23:17:48Z"
-    },
-    {
-      "id": "tasmota-esp32-c3-factory",
-      "name": "Tasmota32 Factory (ESP32-C3)",
-      "version": "release-0763e73",
-      "chip": "ESP32-C3",
-      "boardModel": "Generic DevKit",
-      "editionTier": "core",
-      "category": "Home IoT",
-      "summary": "Merged Tasmota factory firmware for compact ESP32-C3 plugs and sensors.",
-      "downloadUrl": "https://raw.githubusercontent.com/tasmota/install/firmware/firmware/release/tasmota32c3.factory.bin",
-      "fileName": "tasmota32c3.factory.bin",
-      "sizeBytes": 3174928,
-      "flashOffset": "0x0",
-      "sha256": "",
-      "projectUrl": "https://tasmota.github.io/docs/",
-      "license": "GPL-3.0",
-      "sourceRepo": "tasmota/install",
-      "publishedAt": "2027-01-01T23:17:48Z"
-    },
-    {
-      "id": "tasmota-esp32-c6-factory",
-      "name": "Tasmota32 Factory (ESP32-C6)",
-      "version": "release-0763e73",
-      "chip": "ESP32-C6",
-      "boardModel": "Generic DevKit",
-      "editionTier": "core",
-      "category": "Home IoT",
-      "summary": "Merged Tasmota factory firmware for Wi-Fi 6 & Zigbee/Thread ESP32-C6 boards.",
-      "downloadUrl": "https://raw.githubusercontent.com/tasmota/install/firmware/firmware/release/tasmota32c6.factory.bin",
-      "fileName": "tasmota32c6.factory.bin",
-      "sizeBytes": 3252496,
-      "flashOffset": "0x0",
-      "sha256": "",
-      "projectUrl": "https://tasmota.github.io/docs/",
-      "license": "GPL-3.0",
-      "sourceRepo": "tasmota/install",
-      "publishedAt": "2027-01-01T23:17:48Z"
-    },
-    {
       "id": "m5launcher-cyd-2432s028",
       "name": "M5Launcher SD Bootloader (CYD 2.8\")",
       "version": "3.1.0",
@@ -640,7 +564,7 @@
       "projectUrl": "https://circuitpython.org/board/espressif_esp32_devkitc_v4_wroom_32e/",
       "license": "MIT",
       "sourceRepo": "adafruit/circuitpython",
-      "publishedAt": "2027-01-02T04:35:54Z"
+      "publishedAt": "2027-01-02T12:55:58Z"
     },
     {
       "id": "circuitpython-esp32-s3",
@@ -659,7 +583,7 @@
       "projectUrl": "https://circuitpython.org/board/espressif_esp32s3_devkitc_1_n8/",
       "license": "MIT",
       "sourceRepo": "adafruit/circuitpython",
-      "publishedAt": "2027-01-02T04:35:54Z"
+      "publishedAt": "2027-01-02T12:55:59Z"
     },
     {
       "id": "circuitpython-esp32-s2",
@@ -678,7 +602,7 @@
       "projectUrl": "https://circuitpython.org/board/espressif_esp32s2_devkitc_1_n4/",
       "license": "MIT",
       "sourceRepo": "adafruit/circuitpython",
-      "publishedAt": "2027-01-02T04:35:54Z"
+      "publishedAt": "2027-01-02T12:55:59Z"
     },
     {
       "id": "circuitpython-esp32-c3",
@@ -697,7 +621,7 @@
       "projectUrl": "https://circuitpython.org/board/espressif_esp32c3_devkitm_1_n4/",
       "license": "MIT",
       "sourceRepo": "adafruit/circuitpython",
-      "publishedAt": "2027-01-02T04:35:54Z"
+      "publishedAt": "2027-01-02T12:56:00Z"
     },
     {
       "id": "circuitpython-esp32-c6",
@@ -716,7 +640,7 @@
       "projectUrl": "https://circuitpython.org/board/espressif_esp32c6_devkitc_1_n8/",
       "license": "MIT",
       "sourceRepo": "adafruit/circuitpython",
-      "publishedAt": "2027-01-02T04:35:55Z"
+      "publishedAt": "2027-01-02T12:56:00Z"
     },
     {
       "id": "circuitpython-m5cardputer",
@@ -735,7 +659,7 @@
       "projectUrl": "https://circuitpython.org/board/m5stack_cardputer/",
       "license": "MIT",
       "sourceRepo": "adafruit/circuitpython",
-      "publishedAt": "2027-01-02T04:35:55Z"
+      "publishedAt": "2027-01-02T12:56:01Z"
     },
     {
       "id": "meshcore-heltec-v3",
